@@ -41,11 +41,12 @@ export default function ParkingView() {
   const [slots, setSlots] = useState([]);
   const [reservations, setReservations] = useState([]);
   const [users, setUsers] = useState([]);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pinError, setPinError] = useState("");
   const [reservationDraft, setReservationDraft] = useState(null);
   const [userDraft, setUserDraft] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
@@ -58,9 +59,9 @@ export default function ParkingView() {
     setUpdatedAt(new Date());
   }, [token]);
 
-  const loadReservations = useCallback(async () => {
+  const loadReservations = useCallback(async (filterDate = date) => {
     if (!isAdmin) return;
-    setReservations(await reservationService.list(token, date));
+    setReservations(await reservationService.list(token, filterDate));
   }, [date, isAdmin, token]);
 
   const loadUsers = useCallback(async () => {
@@ -166,7 +167,8 @@ export default function ParkingView() {
       if (id) await reservationService.update(token, id, payload);
       else await reservationService.create(token, payload);
       setReservationDraft(null);
-      await Promise.all([loadReservations(), loadSlots()]);
+      setDate("");
+      await Promise.all([loadReservations(""), loadSlots()]);
       setNotice(id ? "Reservasi berhasil diperbarui." : "Reservasi berhasil dibuat.");
     } catch (saveError) {
       setError(saveError.message || "Gagal menyimpan reservasi.");
@@ -190,6 +192,11 @@ export default function ParkingView() {
   async function saveUser(event) {
     event.preventDefault();
     if (!userDraft) return;
+    if ((!userDraft.id && userDraft.pin.length !== 6) || (userDraft.id && userDraft.pin && userDraft.pin.length !== 6)) {
+      setPinError("PIN harus terdiri dari 6 digit.");
+      return;
+    }
+    setPinError("");
     setSaving(true);
     setError("");
     setNotice("");
@@ -207,6 +214,7 @@ export default function ParkingView() {
         });
       }
       setUserDraft(null);
+      setPinError("");
       await loadUsers();
       setNotice(id ? "Akun berhasil diperbarui." : "Akun berhasil dibuat.");
     } catch (saveError) {
@@ -263,7 +271,7 @@ export default function ParkingView() {
     <div className="app-shell">
       <aside className="sidebar">
         <Link className="brand" to="/">
-          <span className="brand-mark" aria-hidden="true">C</span>
+          <img className="brand-logo" src="/coventown-logo.jpeg" alt="" />
           <span><strong>COVENTOWN</strong><small>Parking management</small></span>
         </Link>
         <nav aria-label="Navigasi dashboard">
@@ -386,11 +394,16 @@ export default function ParkingView() {
             <UsersPanel
               users={users}
               draft={userDraft}
-              onDraft={setUserDraft}
+              onDraft={(nextDraft) => {
+                setUserDraft(nextDraft);
+                if (!nextDraft) setPinError("");
+              }}
               onSave={saveUser}
               onToggle={toggleUser}
               onDelete={deleteUser}
               saving={saving}
+              pinError={pinError}
+              setPinError={setPinError}
             />
           )}
         </main>
@@ -417,6 +430,23 @@ function ParkingControls({ filter, onChangeFilter }) {
 }
 
 function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, onSave, onDelete, saving }) {
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const sortedReservations = [...reservations].sort((first, second) => {
+    const firstTime = new Date(first.arrivalTime).getTime();
+    const secondTime = new Date(second.arrivalTime).getTime();
+    const firstIsUpcoming = firstTime >= currentTime;
+    const secondIsUpcoming = secondTime >= currentTime;
+
+    if (firstIsUpcoming !== secondIsUpcoming) return firstIsUpcoming ? -1 : 1;
+    return firstIsUpcoming ? firstTime - secondTime : secondTime - firstTime;
+  });
+  const todayDate = today();
+
   function edit(item) {
     onDraft({
       id: item.id,
@@ -438,7 +468,7 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
         <div className="table-tools">
           <strong>Daftar reservasi</strong>
           <label className="compact-field">
-            Tanggal
+            Filter tanggal
             <input type="date" value={date} onChange={(event) => onDateChange(event.target.value)} />
           </label>
         </div>
@@ -446,20 +476,38 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
           <table>
             <thead><tr><th>Pelanggan</th><th>Plat</th><th>Waktu datang</th><th>Slot</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
-              {reservations.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.customerName}</td>
-                  <td><span className="plate">{item.plate}</span></td>
-                  <td>{new Date(item.arrivalTime).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</td>
-                  <td>{item.slotCode || (item.hasParking ? "Ditentukan API" : "Belum tersedia")}</td>
-                  <td>{item.hasParking ? "Slot ditetapkan" : "Menunggu slot"}</td>
-                  <td className="row-actions">
-                    <button className="btn btn-secondary" type="button" onClick={() => edit(item)}>Ubah</button>
-                    <button className="btn btn-danger" type="button" onClick={() => onDelete(item.id)}>Batalkan</button>
-                  </td>
-                </tr>
-              ))}
-              {reservations.length === 0 && <tr><td colSpan="6">Tidak ada reservasi pada tanggal ini.</td></tr>}
+              {sortedReservations.map((item) => {
+                const arrivalDate = new Date(item.arrivalTime);
+                const dateKey = `${arrivalDate.getFullYear()}-${String(arrivalDate.getMonth() + 1).padStart(2, "0")}-${String(arrivalDate.getDate()).padStart(2, "0")}`;
+                const isToday = dateKey === todayDate;
+                const dateLabel = arrivalDate.toLocaleDateString("id-ID", { dateStyle: "medium" });
+                const timeLabel = arrivalDate.toLocaleTimeString("id-ID", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hourCycle: "h23",
+                });
+
+                return (
+                  <tr key={item.id}>
+                    <td>{item.customerName}</td>
+                    <td><span className="plate">{item.plate}</span></td>
+                    <td>
+                      <span className={`reservation-date${isToday ? " reservation-date-today" : ""}`}>
+                        {dateLabel}
+                        {isToday && <span className="reservation-today-badge">Hari ini</span>}
+                      </span>
+                      <small>{timeLabel}</small>
+                    </td>
+                    <td>{item.slotCode || (item.hasParking ? "Ditentukan API" : "Belum tersedia")}</td>
+                    <td>{item.hasParking ? "Slot ditetapkan" : "Menunggu slot"}</td>
+                    <td className="row-actions">
+                      <button className="btn btn-secondary" type="button" onClick={() => edit(item)}>Ubah</button>
+                      <button className="btn btn-danger" type="button" onClick={() => onDelete(item.id)}>Batalkan</button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {reservations.length === 0 && <tr><td colSpan="6">Tidak ada reservasi.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -478,7 +526,15 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
               <input type="date" required value={draft.date} onChange={(event) => onDraft({ ...draft, date: event.target.value })} />
             </label>
             <label>Waktu datang
-              <input type="time" required value={draft.time} onChange={(event) => onDraft({ ...draft, time: event.target.value })} />
+              <input
+                type="text"
+                required
+                maxLength="5"
+                pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+                placeholder="HH:mm"
+                value={draft.time}
+                onChange={(event) => onDraft({ ...draft, time: event.target.value })}
+              />
             </label>
             <div className="editor-actions">
               <button className="btn btn-primary" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
@@ -491,11 +547,11 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
   );
 }
 
-function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving }) {
+function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving, pinError, setPinError }) {
   return (
     <>
       <PageHeader title="Pengguna" subtitle="Kelola akun admin dan satpam." >
-        <button className="btn btn-primary" type="button" onClick={() => onDraft({ username: "", pin: "", role: "satpam" })}>
+        <button className="btn btn-primary" type="button" onClick={() => { setPinError(""); onDraft({ username: "", pin: "", role: "satpam" }); }}>
           Tambah pengguna
         </button>
       </PageHeader>
@@ -509,7 +565,7 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving 
                 <td>{userItem.role}</td>
                 <td>{userItem.isActive ? "Aktif" : "Nonaktif"}</td>
                 <td className="row-actions">
-                  <button className="btn btn-secondary" type="button" onClick={() => onDraft({ id: userItem.id, username: userItem.username, pin: "", role: userItem.role })}>Ubah</button>
+                  <button className="btn btn-secondary" type="button" onClick={() => { setPinError(""); onDraft({ id: userItem.id, username: userItem.username, pin: "", role: userItem.role }); }}>Ubah</button>
                   <button className="btn btn-secondary" type="button" onClick={() => onToggle(userItem)}>{userItem.isActive ? "Nonaktifkan" : "Aktifkan"}</button>
                   <button className="btn btn-danger" type="button" onClick={() => onDelete(userItem)}>Hapus</button>
                 </td>
@@ -522,7 +578,7 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving 
       {draft && (
         <section className="editor-card">
           <h2>{draft.id ? "Ubah pengguna" : "Pengguna baru"}</h2>
-          <form className="form-grid" onSubmit={onSave}>
+          <form className="form-grid" onSubmit={onSave} noValidate>
             <label>Username
               <input required minLength="3" maxLength="20" value={draft.username} onChange={(event) => onDraft({ ...draft, username: event.target.value })} />
             </label>
@@ -539,8 +595,15 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving 
                 maxLength="6"
                 pattern="[0-9]{6}"
                 value={draft.pin}
-                onChange={(event) => onDraft({ ...draft, pin: event.target.value.replace(/\D/g, "").slice(0, 6) })}
+                aria-invalid={Boolean(pinError)}
+                aria-describedby={pinError ? "pin-error" : undefined}
+                onChange={(event) => {
+                  const pin = event.target.value.replace(/\D/g, "").slice(0, 6);
+                  onDraft({ ...draft, pin });
+                  setPinError(draft.id || pin.length === 6 ? "" : "PIN harus terdiri dari 6 digit.");
+                }}
               />
+              {pinError && <span id="pin-error" className="pin-error" role="alert">{pinError}</span>}
             </label>
             <div className="editor-actions">
               <button className="btn btn-primary" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
