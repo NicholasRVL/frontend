@@ -33,7 +33,7 @@ export default function LoginPage() {
     <div className="login-screen">
       <section className="login-card">
         <Link className="login-back" to="/">Kembali ke denah parkir</Link>
-        <div className="brand-mark login-mark" aria-hidden="true">C</div>
+        <img className="brand-logo login-mark" src="/coventown-logo.jpeg" alt="Coventown" />
         <p className="eyebrow">COVENTOWN PARKING</p>
         <h1>Masuk petugas</h1>
         <p className="login-intro">Gunakan akun admin atau satpam untuk melanjutkan.</p>

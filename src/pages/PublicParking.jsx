@@ -52,7 +52,7 @@ export default function PublicParking() {
     <div className="public-page">
       <header className="public-header">
         <Link to="/" className="public-brand">
-          <span className="brand-mark" aria-hidden="true">C</span>
+          <img className="brand-logo" src="/coventown-logo.jpeg" alt="" />
           <span><strong>COVENTOWN</strong><small>Parking</small></span>
         </Link>
         <nav aria-label="Navigasi utama">
