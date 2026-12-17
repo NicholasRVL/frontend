@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import MapFilters from "../components/parking/MapFilters";
 import ParkingMap from "../components/parking/ParkingMap";
+import LiveClock from "../components/LiveClock";
 import { useAuth } from "../contexts/useAuth";
 import { parkingService } from "../services/parkingService";
 import { reservationService } from "../services/reservationService";
@@ -33,6 +34,44 @@ function PageHeader({ title, subtitle, children }) {
   );
 }
 
+function AdminFormModal({ title, subtitle, onClose, children }) {
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") onClose();
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+        <div className="modal-head">
+          <div>
+            <h2 id="admin-modal-title">{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <button className="modal-close" type="button" onClick={onClose} aria-label="Tutup modal">&times;</button>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
+
 export default function ParkingView() {
   const { token, user, role, logout } = useAuth();
   const navigate = useNavigate();
@@ -52,6 +91,7 @@ export default function ParkingView() {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [mapFilter, setMapFilter] = useState("all");
   const [updatedAt, setUpdatedAt] = useState(null);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const loadSlots = useCallback(async () => {
     const result = await parkingService.slots(token);
@@ -267,24 +307,51 @@ export default function ParkingView() {
       : []),
   ];
 
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = mobileSidebarOpen ? "hidden" : previousOverflow;
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") setMobileSidebarOpen(false);
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileSidebarOpen]);
+
+  function navigateDashboard(nextPage) {
+    setLoading(nextPage === "reservations" || nextPage === "users");
+    setPage(nextPage);
+    setError("");
+    setNotice("");
+    setMobileSidebarOpen(false);
+  }
+
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      {mobileSidebarOpen && (
+        <button
+          className="mobile-sidebar-overlay"
+          type="button"
+          aria-label="Tutup navigasi"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
+      <aside className={`sidebar${mobileSidebarOpen ? " is-open" : ""}`}>
         <Link className="brand" to="/">
           <img className="brand-logo" src="/coventown_logo.png" alt="" />
-          <span><strong>COVENTOWN</strong><small>Parking management</small></span>
+          <span className="brand-copy"><strong>COVENTOWN</strong><small>Parking Management</small></span>
         </Link>
+        <button className="sidebar-close" type="button" aria-label="Tutup sidebar" onClick={() => setMobileSidebarOpen(false)}>&times;</button>
         <nav aria-label="Navigasi dashboard">
           {navItems.map((item) => (
             <button
               className={page === item.id ? "active" : ""}
               key={item.id}
-              onClick={() => {
-                setLoading(item.id === "reservations" || item.id === "users");
-                setPage(item.id);
-                setError("");
-                setNotice("");
-              }}
+              onClick={() => navigateDashboard(item.id)}
               type="button"
             >
               <span>{item.label}</span>
@@ -296,14 +363,31 @@ export default function ParkingView() {
           <strong>{isAdmin ? "Administrator" : "Satpam"}</strong>
           <p>{isAdmin ? "Manajemen reservasi dan akun." : "Operasional status slot parkir."}</p>
         </div>
-        <button className="support-link" type="button" onClick={refresh}>
-          <span>Segarkan data</span>
-        </button>
+        <div className="sidebar-footer">
+          <button className="support-link" type="button" onClick={refresh}>
+            <span>Segarkan data</span>
+          </button>
+          <button className="sidebar-logout" type="button" onClick={signOut}>Keluar</button>
+        </div>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
-          <div className="venue-context"><span>LOKASI AKTIF</span><strong>Coventown Parking</strong></div>
+          <div className="header-left">
+            <button
+              className="hamburger-btn"
+              type="button"
+              aria-label="Buka navigasi"
+              aria-expanded={mobileSidebarOpen}
+              onClick={() => setMobileSidebarOpen(true)}
+            >
+              <span />
+              <span />
+              <span />
+            </button>
+            <div className="venue-context"><span>LOKASI AKTIF</span><strong>Coventown Parking</strong></div>
+          </div>
+          <LiveClock />
           <div className="top-actions">
             <div className="profile">
               <div className="avatar">{user?.username?.slice(0, 2).toUpperCase()}</div>
@@ -461,7 +545,7 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
     <>
       <PageHeader title="Reservasi" subtitle="Kelola reservasi dan waktu kedatangan." >
         <button className="btn btn-primary" type="button" onClick={() => onDraft(initialReservation())}>
-          Reservasi baru
+          + Tambah Reservasi
         </button>
       </PageHeader>
       <div className="table-card">
@@ -513,8 +597,11 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
         </div>
       </div>
       {draft && (
-        <section className="editor-card">
-          <h2>{draft.id ? "Ubah reservasi" : "Reservasi baru"}</h2>
+        <AdminFormModal
+          title={draft.id ? "Ubah Reservasi" : "Tambah Reservasi"}
+          subtitle={draft.id ? "Perbarui data reservasi yang dipilih." : "Masukkan data reservasi baru."}
+          onClose={() => onDraft(null)}
+        >
           <form className="form-grid" onSubmit={onSave}>
             <label className="span-2">Nama pelanggan
               <input required maxLength="100" value={draft.customer_name} onChange={(event) => onDraft({ ...draft, customer_name: event.target.value })} />
@@ -536,12 +623,12 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
                 onChange={(event) => onDraft({ ...draft, time: event.target.value })}
               />
             </label>
-            <div className="editor-actions">
+            <div className="modal-actions span-2">
               <button className="btn btn-primary" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
               <button className="btn btn-secondary" type="button" onClick={() => onDraft(null)}>Batal</button>
             </div>
           </form>
-        </section>
+        </AdminFormModal>
       )}
     </>
   );
@@ -552,7 +639,7 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving,
     <>
       <PageHeader title="Pengguna" subtitle="Kelola akun admin dan satpam." >
         <button className="btn btn-primary" type="button" onClick={() => { setPinError(""); onDraft({ username: "", pin: "", role: "satpam" }); }}>
-          Tambah pengguna
+          + Tambah Pengguna
         </button>
       </PageHeader>
       <div className="table-card table-scroll">
@@ -576,8 +663,11 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving,
         </table>
       </div>
       {draft && (
-        <section className="editor-card">
-          <h2>{draft.id ? "Ubah pengguna" : "Pengguna baru"}</h2>
+        <AdminFormModal
+          title={draft.id ? "Ubah Pengguna" : "Tambah Pengguna"}
+          subtitle={draft.id ? "Perbarui akun pengguna yang dipilih." : "Tambahkan akun pengguna baru."}
+          onClose={() => onDraft(null)}
+        >
           <form className="form-grid" onSubmit={onSave} noValidate>
             <label>Username
               <input required minLength="3" maxLength="20" value={draft.username} onChange={(event) => onDraft({ ...draft, username: event.target.value })} />
@@ -605,12 +695,12 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving,
               />
               {pinError && <span id="pin-error" className="pin-error" role="alert">{pinError}</span>}
             </label>
-            <div className="editor-actions">
+            <div className="modal-actions span-2">
               <button className="btn btn-primary" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
               <button className="btn btn-secondary" type="button" onClick={() => onDraft(null)}>Batal</button>
             </div>
           </form>
-        </section>
+        </AdminFormModal>
       )}
     </>
   );

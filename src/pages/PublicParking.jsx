@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import ContactToggle from "../components/ContactToggle";
+import LiveClock from "../components/LiveClock";
 import MapFilters from "../components/parking/MapFilters";
 import ParkingMap from "../components/parking/ParkingMap";
 import { parkingService } from "../services/parkingService";
@@ -55,6 +56,7 @@ export default function PublicParking() {
           <img className="brand-logo" src="/coventown_logo.png" alt="" />
           <span><strong>COVENTOWN</strong><small>Parking</small></span>
         </Link>
+        <LiveClock className="public-live-clock" />
         <nav aria-label="Navigasi utama">
           <Link className="active" to="/">Parkir</Link>
           <Link to="/login">Login</Link>
