@@ -271,7 +271,7 @@ export default function ParkingView() {
     <div className="app-shell">
       <aside className="sidebar">
         <Link className="brand" to="/">
-          <img className="brand-logo" src="/coventown-logo.jpeg" alt="" />
+          <img className="brand-logo" src="/coventown_logo.png" alt="" />
           <span><strong>COVENTOWN</strong><small>Parking management</small></span>
         </Link>
         <nav aria-label="Navigasi dashboard">
