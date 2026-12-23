@@ -2,15 +2,16 @@
 
 ## Verification source
 
-The API contract below was checked against the Laravel repository's `routes/api.php`, controllers, and `App\Models\Slot` at the repository's default branch during this implementation. The route table and controller code are the authoritative sources; no scanner or QR endpoint is defined there.
+The API contract below was checked against the Laravel repository's `main` branch `routes/api.php`, controllers, and models. The route table and controller code are the authoritative sources; no scanner or QR endpoint is defined there.
 
-- [API routes](https://github.com/Abangshidiq/coventown-parkir-api/blob/44e2bc295a551a280442e6d5554427021adb88f1/routes/api.php)
-- [AuthController](https://github.com/Abangshidiq/coventown-parkir-api/blob/44e2bc295a551a280442e6d5554427021adb88f1/app/Http/Controllers/AuthController.php)
-- [PublicSlotController](https://github.com/Abangshidiq/coventown-parkir-api/blob/44e2bc295a551a280442e6d5554427021adb88f1/app/Http/Controllers/PublicSlotController.php)
-- [SlotController](https://github.com/Abangshidiq/coventown-parkir-api/blob/44e2bc295a551a280442e6d5554427021adb88f1/app/Http/Controllers/SlotController.php)
-- [ReservationController](https://github.com/Abangshidiq/coventown-parkir-api/blob/44e2bc295a551a280442e6d5554427021adb88f1/app/Http/Controllers/ReservationController.php)
-- [UserController](https://github.com/Abangshidiq/coventown-parkir-api/blob/44e2bc295a551a280442e6d5554427021adb88f1/app/Http/Controllers/UserController.php)
-- [Slot model](https://github.com/Abangshidiq/coventown-parkir-api/blob/44e2bc295a551a280442e6d5554427021adb88f1/app/Models/Slot.php)
+- [API routes](https://github.com/Abangshidiq/coventown-parkir-api/blob/main/routes/api.php)
+- [AuthController](https://github.com/Abangshidiq/coventown-parkir-api/blob/main/app/Http/Controllers/AuthController.php)
+- [PublicSlotController](https://github.com/Abangshidiq/coventown-parkir-api/blob/main/app/Http/Controllers/PublicSlotController.php)
+- [SlotController](https://github.com/Abangshidiq/coventown-parkir-api/blob/main/app/Http/Controllers/SlotController.php)
+- [ReservationController](https://github.com/Abangshidiq/coventown-parkir-api/blob/main/app/Http/Controllers/ReservationController.php)
+- [MotorSlotController](https://github.com/Abangshidiq/coventown-parkir-api/blob/main/app/Http/Controllers/MotorSlotController.php)
+- [UserController](https://github.com/Abangshidiq/coventown-parkir-api/blob/main/app/Http/Controllers/UserController.php)
+- [Slot model](https://github.com/Abangshidiq/coventown-parkir-api/blob/main/app/Models/Slot.php)
 
 ## Base URL and authentication
 
@@ -32,7 +33,10 @@ The backend issues a plain-text token from login and revokes the current device'
 | `GET /api/me` | Authenticated admin or satpam | Bearer token | `{ "id": 1, "username": "operator", "role": "admin" }`. Used to validate identity and role before enabling protected screens. |
 | `POST /api/logout` | Authenticated admin or satpam | Bearer token; no body | `{ "message": "Berhasil logout." }`; deletes the current token. |
 | `GET /api/public/slots` | Public, rate-limited | None | Raw JSON array with exactly `{ "code": "P01", "status": "empty" }`-shaped objects. The live endpoint returned HTTP 200 and 18 records during validation. Status is `empty`, `booked`, or `occupied`; customer details are not included. |
+| `GET /api/public/motor-slots` | Public, rate-limited | None | Raw JSON array of `{ "code": "M01", "count": 8, "capacity": 15, "label": "8/15" }`. |
 | `GET /api/slots` | Authenticated `admin` or `satpam` | Bearer token | Raw JSON array of `{ "id": 1, "code": "P01", "status": "booked", "locked": true, "reservation": { "customer_name": "...", "plate": "...", "arrival_time": "..." } }`. This shape is verified from `SlotController`; reservation is null when no reservation is attached. |
+| `GET /api/motor-slots` | Authenticated `admin` or `satpam` | Bearer token | Raw JSON array of motor slots with `id`, `code`, `count`, `capacity`, and `label`. |
+| `PUT /api/motor-slots/{motorSlot}/count` | Authenticated `satpam` only | `{ "delta": 1 }` or `{ "delta": -1 }` | Updates the occupied motor count; returns 409 if the box is full or empty. |
 | `PUT /api/slots/{slot}/status` | Authenticated `satpam` only | `{ "status": "empty" }` or `{ "status": "occupied" }` | Returns slot data in the private slot shape. A locked reservation returns 409 and is not changed. |
 | `GET /api/reservations?date=YYYY-MM-DD` | Authenticated `admin` only | Optional date query in `YYYY-MM-DD` format | Raw JSON array containing `id`, `customer_name`, `plate`, `arrival_time`, `slot_code`, `has_parking`, `is_overdue`, and `created_by`. Without a date, returns active reservations; with a date, filters that day. |
 | `POST /api/reservations` | Authenticated `admin` only | `{ "customer_name": "...", "plate": "AB 1234 CD", "arrival_time": "2026-10-24T10:30:00" }` | Reservation representation described above; HTTP 201. The backend assigns a slot; the request must not choose one. |
@@ -48,12 +52,15 @@ The controllers use Laravel request validation. Validation errors use HTTP 422 w
 ## Frontend mapping and access flow
 
 - Public slot status maps `empty` → `available`, `booked` → `reserved`, and `occupied` → `occupied`. The public normalizer only retains `code` and status and never reads reservation/customer fields.
+- Motor parking uses the separate public/private motor-slot endpoints; its capacity and occupied counts are API data, not car-slot geometry. Satpam count changes use `PUT /motor-slots/{id}/count`.
 - Denah position is local geometry, not backend data. The accepted layout mapping puts API codes `P01`–`P06` at reference positions `A1`–`A6`, `P07`–`P11` at `B1`–`B5`, `P12`–`P15` at `C1`–`C4`, `P16` at `C6`, and `P17`–`P18` at `D1`–`D2`. The displayed operational code remains the API code; the reference position is a secondary layout label. New API codes without configured geometry are listed separately and remain included in API totals.
 - Private slot data uses the same status mapping and retains the API slot `id` for the satpam status update. The dashboard does not render customer details from that private relation.
 - Reservation rows map `customer_name`, `plate`, `arrival_time`, `slot_code`, and `has_parking`; no phone, duration, or check-in field is assumed.
 - Login calls `/api/login`, then `/api/me`. Only a verified `admin` or `satpam` profile enters the corresponding guarded route.
 - `/` always loads `/api/public/slots` without a token. `/login` is separate. `/admin` is limited to admins; `/satpam` is limited to satpam. Backend middleware remains the actual authorization boundary.
-- Admin reservation and user operations use only the methods registered in `routes/api.php`. Satpam can read private slot state and update slot status, but cannot see admin navigation or invoke admin reservation/user operations through this interface.
+- The reservation screen exposes create/edit to admins and cancellation to satpam. The currently inspected API still restricts reservation list and DELETE to `admin`; its `routes/api.php` must be updated to permit the intended satpam access and deny admin cancellation before these UI actions can work. Frontend role-based controls are not an authorization boundary.
+- The currently inspected API does not automatically cancel reservations 30 minutes after arrival and does not expose a check-in signal. This timeout must be implemented server-side (including how an arrival is recognized) so it works when no browser is open and cannot cancel a customer who has arrived.
+- Satpam can read private slot state, update car-slot status, and update motor counts through the respective API endpoints.
 - Logout attempts the server request and clears the browser session even if the network request fails; the public page reports when the server-side logout could not be confirmed.
 
 ## Error handling

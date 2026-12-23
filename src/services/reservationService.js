@@ -20,6 +20,7 @@ function normalizeReservation(item) {
     arrivalTime: item.arrival_time,
     hasParking: Boolean(item.has_parking),
     slotCode: item.slot_code ?? item.slot?.code ?? null,
+    isOverdue: Boolean(item.is_overdue),
   };
 }
 

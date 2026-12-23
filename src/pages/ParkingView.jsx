@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import MapFilters from "../components/parking/MapFilters";
+import MotorParkingPanel from "../components/parking/MotorParkingPanel";
 import ParkingMap from "../components/parking/ParkingMap";
 import LiveClock from "../components/LiveClock";
 import { useAuth } from "../contexts/useAuth";
+import { motorSlotService } from "../services/motorSlotService";
 import { parkingService } from "../services/parkingService";
 import { reservationService } from "../services/reservationService";
 import { userService } from "../services/userService";
@@ -76,8 +78,10 @@ export default function ParkingView() {
   const { token, user, role, logout } = useAuth();
   const navigate = useNavigate();
   const isAdmin = role === "admin";
+  const canViewReservations = role === "admin" || role === "satpam";
   const [page, setPage] = useState("overview");
   const [slots, setSlots] = useState([]);
+  const [motorSlots, setMotorSlots] = useState([]);
   const [reservations, setReservations] = useState([]);
   const [users, setUsers] = useState([]);
   const [date, setDate] = useState("");
@@ -92,6 +96,7 @@ export default function ParkingView() {
   const [mapFilter, setMapFilter] = useState("all");
   const [updatedAt, setUpdatedAt] = useState(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [updatingMotorSlot, setUpdatingMotorSlot] = useState(null);
 
   const loadSlots = useCallback(async () => {
     const result = await parkingService.slots(token);
@@ -99,10 +104,18 @@ export default function ParkingView() {
     setUpdatedAt(new Date());
   }, [token]);
 
+  const loadMotorSlots = useCallback(async () => {
+    setMotorSlots(await motorSlotService.slots(token));
+  }, [token]);
+
+  const loadParking = useCallback(async () => {
+    await Promise.all([loadSlots(), loadMotorSlots()]);
+  }, [loadMotorSlots, loadSlots]);
+
   const loadReservations = useCallback(async (filterDate = date) => {
-    if (!isAdmin) return;
+    if (!canViewReservations) return;
     setReservations(await reservationService.list(token, filterDate));
-  }, [date, isAdmin, token]);
+  }, [canViewReservations, date, token]);
 
   const loadUsers = useCallback(async () => {
     if (!isAdmin) return;
@@ -114,8 +127,8 @@ export default function ParkingView() {
     setError("");
     setNotice("");
     try {
-      const tasks = [loadSlots()];
-      if (page === "reservations" && isAdmin) tasks.push(loadReservations());
+      const tasks = [loadParking()];
+      if (page === "reservations" && canViewReservations) tasks.push(loadReservations());
       if (page === "users" && isAdmin) tasks.push(loadUsers());
       await Promise.all(tasks);
     } catch (loadError) {
@@ -123,12 +136,12 @@ export default function ParkingView() {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, loadReservations, loadSlots, loadUsers, page]);
+  }, [canViewReservations, isAdmin, loadParking, loadReservations, loadUsers, page]);
 
   useEffect(() => {
     async function loadInitialSlots() {
       try {
-        await loadSlots();
+        await loadParking();
       } catch (loadError) {
         setError(loadError.message || "Gagal memuat data.");
       } finally {
@@ -136,10 +149,10 @@ export default function ParkingView() {
       }
     }
     loadInitialSlots();
-  }, [loadSlots]);
+  }, [loadParking]);
 
   useEffect(() => {
-    if (page !== "reservations" || !isAdmin) return;
+    if (page !== "reservations" || !canViewReservations) return;
     async function loadReservationPage() {
       try {
         await loadReservations();
@@ -150,7 +163,7 @@ export default function ParkingView() {
       }
     }
     loadReservationPage();
-  }, [isAdmin, loadReservations, page]);
+  }, [canViewReservations, loadReservations, page]);
 
   useEffect(() => {
     if (page !== "users" || !isAdmin) return;
@@ -188,6 +201,21 @@ export default function ParkingView() {
         }
       }
       setError(updateError.message || "Gagal memperbarui status slot.");
+    }
+  }
+
+  async function changeMotorCount(slot, delta) {
+    setUpdatingMotorSlot(slot.code);
+    setError("");
+    setNotice("");
+    try {
+      await motorSlotService.updateCount(token, slot.rawId, delta);
+      await loadMotorSlots();
+      setNotice(`Jumlah motor di ${slot.code} berhasil diperbarui.`);
+    } catch (updateError) {
+      setError(updateError.message || "Gagal memperbarui jumlah motor.");
+    } finally {
+      setUpdatingMotorSlot(null);
     }
   }
 
@@ -302,8 +330,9 @@ export default function ParkingView() {
   const navItems = [
     { id: "overview", label: "Ringkasan" },
     { id: "slots", label: "Peta Parkir" },
+    ...(canViewReservations ? [{ id: "reservations", label: "Reservasi" }] : []),
     ...(isAdmin
-      ? [{ id: "reservations", label: "Reservasi" }, { id: "users", label: "Pengguna" }]
+      ? [{ id: "users", label: "Pengguna" }]
       : []),
   ];
 
@@ -361,7 +390,7 @@ export default function ParkingView() {
         <div className="sidebar-note">
           <span>HAK AKSES</span>
           <strong>{isAdmin ? "Administrator" : "Satpam"}</strong>
-          <p>{isAdmin ? "Manajemen reservasi dan akun." : "Operasional status slot parkir."}</p>
+          <p>{isAdmin ? "Manajemen reservasi dan akun." : "Operasional slot dan pembatalan reservasi."}</p>
         </div>
         <div className="sidebar-footer">
           <button className="support-link" type="button" onClick={refresh}>
@@ -432,6 +461,13 @@ export default function ParkingView() {
                   slots={slots}
                   updatedAt={updatedAt}
                 />
+                <MotorParkingPanel
+                  loading={loading}
+                  onChangeCount={changeMotorCount}
+                  role={role}
+                  slots={motorSlots}
+                  updatingSlot={updatingMotorSlot}
+                />
               </section>
             </>
           )}
@@ -458,12 +494,20 @@ export default function ParkingView() {
                 slots={slots}
                 updatedAt={updatedAt}
               />
+              <MotorParkingPanel
+                loading={loading}
+                onChangeCount={changeMotorCount}
+                role={role}
+                slots={motorSlots}
+                updatingSlot={updatingMotorSlot}
+              />
             </>
           )}
 
-          {page === "reservations" && isAdmin && (
+          {page === "reservations" && canViewReservations && (
             <ReservationsPanel
               date={date}
+              isAdmin={isAdmin}
               onDateChange={(nextDate) => { setLoading(true); setDate(nextDate); }}
               reservations={reservations}
               draft={reservationDraft}
@@ -513,7 +557,7 @@ function ParkingControls({ filter, onChangeFilter }) {
   );
 }
 
-function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, onSave, onDelete, saving }) {
+function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, onDraft, onSave, onDelete, saving }) {
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
@@ -543,10 +587,15 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
 
   return (
     <>
-      <PageHeader title="Reservasi" subtitle="Kelola reservasi dan waktu kedatangan." >
-        <button className="btn btn-primary" type="button" onClick={() => onDraft(initialReservation())}>
-          + Tambah Reservasi
-        </button>
+      <PageHeader
+        title="Reservasi"
+        subtitle={isAdmin ? "Kelola reservasi dan waktu kedatangan." : "Satpam dapat membatalkan reservasi yang tidak jadi."}
+      >
+        {isAdmin && (
+          <button className="btn btn-primary" type="button" onClick={() => onDraft(initialReservation())}>
+            + Tambah Reservasi
+          </button>
+        )}
       </PageHeader>
       <div className="table-card">
         <div className="table-tools">
@@ -585,8 +634,11 @@ function ReservationsPanel({ date, onDateChange, reservations, draft, onDraft, o
                     <td>{item.slotCode || (item.hasParking ? "Ditentukan API" : "Belum tersedia")}</td>
                     <td>{item.hasParking ? "Slot ditetapkan" : "Menunggu slot"}</td>
                     <td className="row-actions">
-                      <button className="btn btn-secondary" type="button" onClick={() => edit(item)}>Ubah</button>
-                      <button className="btn btn-danger" type="button" onClick={() => onDelete(item.id)}>Batalkan</button>
+                      {isAdmin ? (
+                        <button className="btn btn-secondary" type="button" onClick={() => edit(item)}>Ubah</button>
+                      ) : (
+                        <button className="btn btn-danger" type="button" onClick={() => onDelete(item.id)}>Batalkan</button>
+                      )}
                     </td>
                   </tr>
                 );

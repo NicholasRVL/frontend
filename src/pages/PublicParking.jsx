@@ -4,11 +4,14 @@ import ContactToggle from "../components/ContactToggle";
 import LiveClock from "../components/LiveClock";
 import MapFilters from "../components/parking/MapFilters";
 import ParkingMap from "../components/parking/ParkingMap";
+import MotorParkingPanel from "../components/parking/MotorParkingPanel";
 import { parkingService } from "../services/parkingService";
+import { motorSlotService } from "../services/motorSlotService";
 
 export default function PublicParking() {
   const location = useLocation();
   const [slots, setSlots] = useState([]);
+  const [motorSlots, setMotorSlots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -18,8 +21,12 @@ export default function PublicParking() {
   useEffect(() => {
     async function loadPublicSlots() {
       try {
-        const publicSlots = await parkingService.publicSlots();
+        const [publicSlots, publicMotorSlots] = await Promise.all([
+          parkingService.publicSlots(),
+          motorSlotService.publicSlots(),
+        ]);
         setSlots(publicSlots);
+        setMotorSlots(publicMotorSlots);
         setLastUpdated(new Date());
       } catch (loadError) {
         setError(loadError.message || "Denah parkir gagal dimuat.");
@@ -34,8 +41,12 @@ export default function PublicParking() {
     setLoading(true);
     setError("");
     try {
-      const publicSlots = await parkingService.publicSlots();
+      const [publicSlots, publicMotorSlots] = await Promise.all([
+        parkingService.publicSlots(),
+        motorSlotService.publicSlots(),
+      ]);
       setSlots(publicSlots);
+      setMotorSlots(publicMotorSlots);
       setLastUpdated(new Date());
     } catch (loadError) {
       setError(loadError.message || "Denah parkir gagal dimuat.");
@@ -59,7 +70,9 @@ export default function PublicParking() {
         <LiveClock className="public-live-clock" />
         <nav aria-label="Navigasi utama">
           <Link className="active" to="/">Parkir</Link>
-          <Link to="/login">Login</Link>
+          <Link className="login-nav-link" to="/login">
+            Login petugas
+          </Link>
         </nav>
       </header>
 
@@ -117,6 +130,7 @@ export default function PublicParking() {
             slots={slots}
             updatedAt={lastUpdated}
           />
+          <MotorParkingPanel loading={loading} slots={motorSlots} role="public" />
           {loading && slots.length > 0 && <p className="refreshing-note">Memperbarui data...</p>}
         </section>
       </main>
