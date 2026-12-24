@@ -390,19 +390,6 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .public-error .btn { margin-left: auto; }
 .public-notice { margin-bottom: 16px; }
 .refreshing-note { margin: 12px 0 0; color: var(--muted); font-size: 10px; }
-.motor-parking-panel { margin-top: 24px; padding: 18px; border: 1px solid var(--stone); border-radius: 8px; background: var(--paper); }
-.motor-slot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
-.motor-slot-card { min-width: 0; padding: 15px; border: 1px solid var(--border); border-radius: 7px; background: #fffdfa; }
-.motor-slot-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.motor-slot-label { color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .12em; }
-.motor-slot-heading h3 { margin: 3px 0 0; font: 700 18px "Manrope"; }
-.motor-slot-count { color: var(--wine); font: 700 15px "Manrope"; white-space: nowrap; }
-.motor-capacity-track { height: 8px; margin-top: 15px; overflow: hidden; border-radius: 6px; background: var(--surface-secondary); }
-.motor-capacity-track span { display: block; height: 100%; border-radius: inherit; background: var(--sage); transition: width .2s ease; }
-.motor-capacity-copy { margin: 7px 0 0; color: var(--muted); font-size: 10px; }
-.motor-slot-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-.motor-slot-actions .btn { min-height: 40px; }
-.motor-empty-state { margin: 0; padding: 12px; border-radius: 5px; background: #faf6ef; color: var(--muted); font-size: 11px; }
 .contact-toggle { position: fixed; right: 24px; bottom: 24px; z-index: 40; display: grid; justify-items: end; gap: 10px; }
 .contact-toggle-options { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); box-shadow: 0 8px 26px rgba(41,19,27,.18); }
 .contact-toggle-link, .contact-toggle-button { min-height: 44px; display: inline-flex; align-items: center; gap: 10px; padding: 0 15px; border: 0; border-radius: 7px; color: var(--text); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
@@ -441,9 +428,6 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
   .public-main { padding: 24px 12px 40px; }
   .public-main .page-heading { align-items: flex-start; flex-direction: column; }
   .public-metrics { margin-bottom: 20px; }
-  .motor-parking-panel { margin-top: 16px; padding: 13px; }
-  .motor-slot-grid { grid-template-columns: 1fr; }
-  .motor-slot-card { padding: 13px; }
   .contact-toggle { right: 14px; bottom: 14px; }
   .contact-toggle-button { min-height: 46px; padding: 0 13px; font-size: 11px; }
   .row-actions { flex-wrap: wrap; }
@@ -472,19 +456,29 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .parking-map-legend strong { color: var(--charcoal); }
 .map-empty-notice { margin: 0 0 12px; padding: 9px 11px; border: 1px solid #d8cbbb; border-radius: 4px; background: #faf6ef; color: #655d54; font-size: 10px; }
 .parking-map-layout { min-width: 0; }
-.parking-map-scroll { overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid #c9beb2; background: var(--surface-secondary); scrollbar-color: #9d8873 var(--surface-secondary); }
+.parking-map-scroll { overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid #c9beb2; border-radius: 8px; background: var(--surface-secondary); scrollbar-color: #9d8873 var(--surface-secondary); }
 .parking-map-svg { display: block; width: 100%; min-width: 1160px; height: auto; }
-.map-ground { fill: var(--surface-secondary); }
-.map-building { fill: var(--wine); }
-.map-building-edge { stroke: var(--wine-hover); stroke-width: 3; }
-.map-brand-name { fill: #fff8ed; font: 700 26px "Manrope", sans-serif; letter-spacing: 7px; }
-.map-building-caption { fill: #d8c7b9; font: 600 8px "DM Sans", sans-serif; letter-spacing: 2px; }
-.map-entry { fill: #ded2c4; }
-.map-entry-label { fill: #655346; font: 700 9px "DM Sans", sans-serif; letter-spacing: 1.5px; }
-.map-entry-walk { fill: none; stroke: #c5b39f; stroke-dasharray: 5 6; stroke-width: 2; }
-.map-lane-edge { fill: none; stroke: #c3b3a0; stroke-dasharray: 4 5; stroke-width: 1.2; }
-.map-lane-center { fill: none; stroke: #d2c4b4; stroke-dasharray: 9 9; stroke-width: 1; }
-.map-road-label { fill: #9a8875; font: 700 8px "DM Sans", sans-serif; letter-spacing: 1.8px; }
+.map-ground { fill: #f5f0f1; }
+.map-building-roof { fill: var(--outer); }
+.map-building { fill: var(--outer-soft); }
+.map-building-edge { stroke: var(--wine); stroke-width: 2; }
+.map-building-sign { fill: var(--outer); stroke: var(--wine); stroke-width: 1.5; }
+.map-brand-name { fill: #f3e9ec; font: 700 26px "Manrope", sans-serif; letter-spacing: 7px; }
+.map-building-caption { fill: #dfcfd4; font: 600 9px "DM Sans", sans-serif; letter-spacing: 3px; }
+.map-site { fill: #eee7e9; }
+.map-site-edge { fill: none; stroke: #c4b2b7; stroke-width: 2; }
+.map-area-label { fill: #80776d; font: 700 10px "DM Sans", sans-serif; letter-spacing: 2px; }
+.map-motor-slot-shape { fill: #fffdfa; stroke: var(--available-line); stroke-width: 1.5; }
+.map-motor-code { fill: #433b33; font: 700 9px "Manrope", sans-serif; }
+.map-motor-count-bg { fill: var(--available); stroke: var(--available-line); stroke-width: 1; }
+.map-motor-count { fill: var(--available-ink); font: 700 11px "Manrope", sans-serif; }
+.map-motor-available { fill: #706960; font: 600 6px "DM Sans", sans-serif; letter-spacing: .5px; }
+.map-motor-empty { fill: #80776d; font: 700 9px "DM Sans", sans-serif; letter-spacing: 1px; }
+.map-motor-action { cursor: pointer; outline: none; }
+.map-motor-action rect { fill: #fffdfa; stroke: var(--available-line); stroke-width: 1; }
+.map-motor-action text { fill: var(--available-ink); font: 700 11px "Manrope", sans-serif; pointer-events: none; }
+.map-motor-action:hover rect, .map-motor-action:focus-visible rect { fill: var(--available); stroke: #30281f; stroke-width: 2; }
+.map-motor-action.is-disabled { cursor: not-allowed; opacity: .45; }
 .map-slot { cursor: pointer; outline: none; opacity: 1; transition: opacity .18s ease, transform .18s ease; transform-box: fill-box; transform-origin: center; }
 .map-slot:hover { transform: scale(1.055); }
 .map-slot:focus-visible .map-slot-shape { stroke: #30281f; stroke-width: 3; }
@@ -498,12 +492,14 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .map-slot-code { fill: #433b33; font: 700 11px "Manrope", sans-serif; pointer-events: none; }
 .map-slot-reference { fill: #655d54; font: 600 7px "DM Sans", sans-serif; pointer-events: none; }
 .map-slot-status { fill: #574f46; font: 600 7px "DM Sans", sans-serif; pointer-events: none; }
-.map-guard-post rect { fill: #dbcabb; stroke: #75665a; stroke-width: 2; }
-.map-guard-title { fill: var(--wine); font: 700 12px "Manrope", sans-serif; letter-spacing: 1.2px; }
-.map-guard-caption { fill: #806c5c; font: 600 8px "DM Sans", sans-serif; letter-spacing: 1.5px; }
-.map-exit-path, .map-exit-arrow { fill: none; stroke: #907b68; stroke-width: 2; }
-.map-exit-label { fill: #897663; font: 700 8px "DM Sans", sans-serif; letter-spacing: 1.5px; }
-.map-unplaced-hint { fill: #6d6258; font: 600 9px "DM Sans", sans-serif; }
+.map-guard-post rect { fill: var(--outer); stroke: var(--wine-hover); stroke-width: 2; }
+.map-guard-title { fill: #fff; font: 700 12px "Manrope", sans-serif; letter-spacing: 1.2px; }
+.map-guard-caption { fill: #d6c5ca; font: 600 8px "DM Sans", sans-serif; letter-spacing: 1.5px; }
+.map-driveway { fill: #e3dbde; }
+.map-entry-arrow, .map-exit-arrow { fill: none; stroke: var(--wine); stroke-linecap: round; stroke-linejoin: round; stroke-width: 4; }
+.map-road { fill: var(--outer); }
+.map-gate-label { fill: var(--wine); stroke: var(--outer); stroke-width: 1.5; }
+.map-gate-text { fill: #fff; font: 700 10px "DM Sans", sans-serif; letter-spacing: 1px; }
 .map-pan-hint { display: none; margin: 8px 0 0; color: var(--muted); font-size: 10px; }
 .map-detail-panel { padding: 18px; background: var(--white); border: 1px solid var(--border); border-radius: 7px; }
 .map-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; }

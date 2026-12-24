@@ -4,7 +4,6 @@ import ContactToggle from "../components/ContactToggle";
 import LiveClock from "../components/LiveClock";
 import MapFilters from "../components/parking/MapFilters";
 import ParkingMap from "../components/parking/ParkingMap";
-import MotorParkingPanel from "../components/parking/MotorParkingPanel";
 import { parkingService } from "../services/parkingService";
 import { motorSlotService } from "../services/motorSlotService";
 
@@ -123,6 +122,8 @@ export default function PublicParking() {
           )}
           <ParkingMap
             filter={filter}
+            motorLoading={loading}
+            motorSlots={motorSlots}
             onClose={() => setSelected(null)}
             onSelect={setSelected}
             role="public"
@@ -130,7 +131,6 @@ export default function PublicParking() {
             slots={slots}
             updatedAt={lastUpdated}
           />
-          <MotorParkingPanel loading={loading} slots={motorSlots} role="public" />
           {loading && slots.length > 0 && <p className="refreshing-note">Memperbarui data...</p>}
         </section>
       </main>

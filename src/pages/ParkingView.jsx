@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import MapFilters from "../components/parking/MapFilters";
-import MotorParkingPanel from "../components/parking/MotorParkingPanel";
 import ParkingMap from "../components/parking/ParkingMap";
 import LiveClock from "../components/LiveClock";
 import { useAuth } from "../contexts/useAuth";
@@ -22,6 +21,7 @@ function initialReservation() {
   return {
     customer_name: "",
     plate: "",
+    vehicle_type: "car",
     date: localStart.toISOString().slice(0, 10),
     time: localStart.toISOString().slice(11, 16),
   };
@@ -453,6 +453,9 @@ export default function ParkingView() {
                 <ParkingControls filter={mapFilter} onChangeFilter={setMapFilter} />
                 <ParkingMap
                   filter={mapFilter}
+                  motorLoading={loading}
+                  motorSlots={motorSlots}
+                  onChangeMotorCount={changeMotorCount}
                   onChangeStatus={changeStatus}
                   onClose={() => setSelectedSlot(null)}
                   onSelect={setSelectedSlot}
@@ -460,13 +463,7 @@ export default function ParkingView() {
                   selected={selectedSlot}
                   slots={slots}
                   updatedAt={updatedAt}
-                />
-                <MotorParkingPanel
-                  loading={loading}
-                  onChangeCount={changeMotorCount}
-                  role={role}
-                  slots={motorSlots}
-                  updatingSlot={updatingMotorSlot}
+                  updatingMotorSlot={updatingMotorSlot}
                 />
               </section>
             </>
@@ -486,6 +483,9 @@ export default function ParkingView() {
               <ParkingControls filter={mapFilter} onChangeFilter={setMapFilter} />
               <ParkingMap
                 filter={mapFilter}
+                motorLoading={loading}
+                motorSlots={motorSlots}
+                onChangeMotorCount={changeMotorCount}
                 onChangeStatus={changeStatus}
                 onClose={() => setSelectedSlot(null)}
                 onSelect={setSelectedSlot}
@@ -493,13 +493,7 @@ export default function ParkingView() {
                 selected={selectedSlot}
                 slots={slots}
                 updatedAt={updatedAt}
-              />
-              <MotorParkingPanel
-                loading={loading}
-                onChangeCount={changeMotorCount}
-                role={role}
-                slots={motorSlots}
-                updatingSlot={updatingMotorSlot}
+                updatingMotorSlot={updatingMotorSlot}
               />
             </>
           )}
@@ -559,10 +553,19 @@ function ParkingControls({ filter, onChangeFilter }) {
 
 function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, onDraft, onSave, onDelete, saving }) {
   const [currentTime, setCurrentTime] = useState(() => Date.now());
+  const isMotorReservation = draft?.vehicle_type === "motorcycle";
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  function handleSave(event) {
+    if (isMotorReservation) {
+      event.preventDefault();
+      return;
+    }
+    onSave(event);
+  }
 
   const sortedReservations = [...reservations].sort((first, second) => {
     const firstTime = new Date(first.arrivalTime).getTime();
@@ -580,6 +583,7 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
       id: item.id,
       customer_name: item.customerName,
       plate: item.plate,
+      vehicle_type: item.vehicleType,
       date: item.arrivalTime.slice(0, 10),
       time: item.arrivalTime.slice(11, 16),
     });
@@ -607,7 +611,7 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
         </div>
         <div className="table-scroll">
           <table>
-            <thead><tr><th>Pelanggan</th><th>Plat</th><th>Waktu datang</th><th>Slot</th><th>Status</th><th>Aksi</th></tr></thead>
+            <thead><tr><th>Pelanggan</th><th>Plat</th><th>Jenis kendaraan</th><th>Waktu datang</th><th>Slot</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
               {sortedReservations.map((item) => {
                 const arrivalDate = new Date(item.arrivalTime);
@@ -624,6 +628,7 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
                   <tr key={item.id}>
                     <td>{item.customerName}</td>
                     <td><span className="plate">{item.plate}</span></td>
+                    <td>{item.vehicleType === "motorcycle" ? "Motor" : "Mobil"}</td>
                     <td>
                       <span className={`reservation-date${isToday ? " reservation-date-today" : ""}`}>
                         {dateLabel}
@@ -643,7 +648,7 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
                   </tr>
                 );
               })}
-              {reservations.length === 0 && <tr><td colSpan="6">Tidak ada reservasi.</td></tr>}
+              {reservations.length === 0 && <tr><td colSpan="7">Tidak ada reservasi.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -654,12 +659,18 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
           subtitle={draft.id ? "Perbarui data reservasi yang dipilih." : "Masukkan data reservasi baru."}
           onClose={() => onDraft(null)}
         >
-          <form className="form-grid" onSubmit={onSave}>
+          <form className="form-grid" onSubmit={handleSave}>
             <label className="span-2">Nama pelanggan
               <input required maxLength="100" value={draft.customer_name} onChange={(event) => onDraft({ ...draft, customer_name: event.target.value })} />
             </label>
             <label>Plat kendaraan
               <input required maxLength="20" value={draft.plate} onChange={(event) => onDraft({ ...draft, plate: event.target.value.toUpperCase() })} />
+            </label>
+            <label>Jenis kendaraan
+              <select value={draft.vehicle_type} onChange={(event) => onDraft({ ...draft, vehicle_type: event.target.value })}>
+                <option value="car">Mobil</option>
+                <option value="motorcycle">Motor</option>
+              </select>
             </label>
             <label>Tanggal datang
               <input type="date" required value={draft.date} onChange={(event) => onDraft({ ...draft, date: event.target.value })} />
@@ -675,8 +686,13 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
                 onChange={(event) => onDraft({ ...draft, time: event.target.value })}
               />
             </label>
+            {isMotorReservation && (
+              <p className="form-error span-2" role="alert">
+                API reservasi saat ini belum mendukung kendaraan motor. Reservasi motor tidak dapat disimpan sebelum backend diperbarui.
+              </p>
+            )}
             <div className="modal-actions span-2">
-              <button className="btn btn-primary" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
+              <button className="btn btn-primary" disabled={saving || isMotorReservation}>{saving ? "Menyimpan..." : "Simpan"}</button>
               <button className="btn btn-secondary" type="button" onClick={() => onDraft(null)}>Batal</button>
             </div>
           </form>

@@ -65,8 +65,100 @@ function MapSlot({ position, slot, selected, dimmed, onSelect }) {
   );
 }
 
+function MapMotorAction({ slot, delta, x, y, disabled, onChange }) {
+  const label = delta > 0
+    ? `Tambah satu motor ke ${slot.code}`
+    : `Kurangi satu motor dari ${slot.code}`;
+
+  function activate() {
+    if (!disabled) onChange(slot, delta);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      activate();
+    }
+  }
+
+  return (
+    <g
+      aria-label={label}
+      aria-disabled={disabled}
+      className={`map-motor-action${disabled ? " is-disabled" : ""}`}
+      onClick={activate}
+      onKeyDown={handleKeyDown}
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+    >
+      <title>{label}</title>
+      <rect height="16" rx="3" width="27" x={x - 13.5} y={y - 8} />
+      <text textAnchor="middle" x={x} y={y + 4}>{delta > 0 ? "+" : "−"}</text>
+    </g>
+  );
+}
+
+function MapMotorSlot({ slot, center, role, updating, onChange }) {
+  const canChange = role === "satpam" && onChange;
+  const isUpdating = updating === slot.code;
+
+  return (
+    <g className="map-motor-slot">
+      <rect
+        className="map-motor-slot-shape"
+        height="88"
+        rx="7"
+        width="96"
+        x={center.x - 48}
+        y={center.y - 44}
+      />
+      <text className="map-motor-code" textAnchor="middle" x={center.x} y={center.y - 25}>
+        {slot.code}
+      </text>
+      <rect
+        className="map-motor-count-bg"
+        height="20"
+        rx="4"
+        width="64"
+        x={center.x - 32}
+        y={center.y - 15}
+      />
+      <text className="map-motor-count" textAnchor="middle" x={center.x} y={center.y + 1}>
+        {slot.count}/{slot.capacity}
+      </text>
+      <text className="map-motor-available" textAnchor="middle" x={center.x} y={center.y + 20}>
+        {slot.capacity - slot.count} TERSEDIA
+      </text>
+      {canChange && (
+        <>
+          <MapMotorAction
+            delta={-1}
+            disabled={isUpdating || slot.count === 0}
+            onChange={onChange}
+            slot={slot}
+            x={center.x - 17}
+            y={center.y + 33}
+          />
+          <MapMotorAction
+            delta={1}
+            disabled={isUpdating || slot.count === slot.capacity}
+            onChange={onChange}
+            slot={slot}
+            x={center.x + 17}
+            y={center.y + 33}
+          />
+        </>
+      )}
+    </g>
+  );
+}
+
 export default function ParkingMap({
   slots,
+  motorSlots = [],
+  motorLoading = false,
+  onChangeMotorCount,
+  updatingMotorSlot,
   selected,
   filter,
   updatedAt,
@@ -107,32 +199,42 @@ export default function ParkingMap({
           xmlns="http://www.w3.org/2000/svg"
         >
           <defs>
-            <pattern height="28" id="parking-grid" patternUnits="userSpaceOnUse" width="28">
-              <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#fffaf1" strokeWidth="1" />
-            </pattern>
-            <pattern height="12" id="road-markings" patternUnits="userSpaceOnUse" width="22">
-              <path d="M 0 6 H 12" stroke="#baa995" strokeDasharray="5 5" strokeWidth="1" />
+            <pattern height="16" id="map-road-markings" patternUnits="userSpaceOnUse" width="48">
+              <path d="M 0 8 H 26" stroke="#e9e7e3" strokeWidth="3" />
             </pattern>
           </defs>
 
-          <rect className="map-ground" height="590" width="1200" />
-          <rect height="590" width="1200" fill="url(#parking-grid)" />
+          <rect className="map-ground" height="760" width="1200" />
+          <rect className="map-building-roof" height="18" width="1200" />
+          <rect className="map-building" height="92" width="1200" y="18" />
+          <path className="map-building-edge" d="M 0 110 H 1200" />
+          <rect className="map-building-sign" height="68" rx="5" width="500" x="350" y="30" />
+          <text className="map-brand-name" textAnchor="middle" x="600" y="60">COVENTOWN</text>
+          <text className="map-building-caption" textAnchor="middle" x="600" y="82">RESTAURANT</text>
 
-          <path className="map-lane-edge" d="M 280 225 V 480 H 930 V 270" />
-          <path className="map-lane-edge" d="M 235 280 H 285" />
-          <path className="map-lane-center" d="M 285 288 V 475 H 920 V 275" />
-          <path className="map-lane-center" d="M 250 275 H 285" />
-          <rect fill="url(#road-markings)" height="26" width="630" x="290" y="268" />
-          <text className="map-road-label" textAnchor="middle" x="605" y="263">JALUR KENDARAAN</text>
+          <rect className="map-site" height="568" rx="18" width="1144" x="28" y="124" />
+          <rect className="map-site-edge" height="568" rx="18" width="1144" x="28" y="124" />
+          <text className="map-area-label" x="56" y="153">AREA PARKIR</text>
 
-          <path className="map-building" d="M 0 0 H 1200 V 98 H 0 Z" />
-          <path className="map-building-edge" d="M 0 97 H 1200" />
-          <text className="map-brand-name" textAnchor="middle" x="600" y="53">COVENTOWN</text>
-          <text className="map-building-caption" textAnchor="middle" x="600" y="73">RESTAURANT &amp; PARKING</text>
-
-          <path className="map-entry" d="M 420 98 H 780 L 748 125 H 452 Z" />
-          <text className="map-entry-label" textAnchor="middle" x="600" y="116">PINTU RESTORAN</text>
-          <path className="map-entry-walk" d="M 600 125 V 185" />
+          {motorSlots.length > 0
+            ? motorSlots.map((slot, index) => (
+              <MapMotorSlot
+                center={{
+                  x: index % 2 === 0 ? 80 : 1120,
+                  y: 205 + Math.floor(index / 2) * 82,
+                }}
+                key={slot.code}
+                onChange={onChangeMotorCount}
+                role={role}
+                slot={slot}
+                updating={updatingMotorSlot}
+              />
+            ))
+            : (
+              <text className="map-motor-empty" textAnchor="middle" x="600" y="658">
+                {motorLoading ? "MEMUAT DATA BOX MOTOR..." : "BOX MOTOR BELUM TERSEDIA"}
+              </text>
+            )}
 
           {PARKING_LAYOUT.map((position) => (
             <MapSlot
@@ -146,19 +248,21 @@ export default function ParkingMap({
           ))}
 
           <g className="map-guard-post">
-            <rect height="58" rx="2" width="260" x="470" y="520" />
-            <text className="map-guard-title" textAnchor="middle" x="600" y="545">POS SATPAM</text>
-            <text className="map-guard-caption" textAnchor="middle" x="600" y="561">24 JAM</text>
+            <rect height="66" rx="8" width="240" x="480" y="535" />
+            <text className="map-guard-title" textAnchor="middle" x="600" y="563">POS SATPAM</text>
+            <text className="map-guard-caption" textAnchor="middle" x="600" y="582">PENGAWASAN</text>
           </g>
-          <path className="map-exit-path" d="M 970 535 H 1030" />
-          <path className="map-exit-arrow" d="m 1020 528 10 7-10 7" />
-          <text className="map-exit-label" textAnchor="middle" x="992" y="520">KELUAR</text>
 
-          {unplacedSlots.length > 0 && (
-            <g aria-hidden="true" className="map-unplaced-hint">
-              <text x="30" y="575">{unplacedSlots.length} slot API belum punya posisi pada denah</text>
-            </g>
-          )}
+          <rect className="map-driveway" height="48" rx="6" width="74" x="383" y="668" />
+          <rect className="map-driveway" height="48" rx="6" width="74" x="743" y="668" />
+          <path className="map-entry-arrow" d="M 420 682 V 660 M 411 669 L 420 660 L 429 669" />
+          <path className="map-exit-arrow" d="M 780 660 V 682 M 771 673 L 780 682 L 789 673" />
+          <rect className="map-road" height="44" width="1200" y="716" />
+          <rect fill="url(#map-road-markings)" height="16" width="1200" y="730" />
+          <rect className="map-gate-label" height="32" rx="7" width="100" x="370" y="722" />
+          <text className="map-gate-text" textAnchor="middle" x="420" y="743">MASUK</text>
+          <rect className="map-gate-label" height="32" rx="7" width="100" x="730" y="722" />
+          <text className="map-gate-text" textAnchor="middle" x="780" y="743">KELUAR</text>
         </svg>
       </div>
 

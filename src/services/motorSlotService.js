@@ -28,7 +28,6 @@ function normalizeMotorSlot(item, includePrivateFields) {
     rawId: includePrivateFields ? item.id : null,
     count,
     capacity,
-    label: item.label ?? `${count}/${capacity}`,
   };
 }
 

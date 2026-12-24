@@ -13,10 +13,22 @@ function normalizeReservation(item) {
     throw new ApiError("Data reservasi dari API tidak lengkap.");
   }
 
+  const vehicleType = String(item.vehicle_type ?? item.vehicleType ?? "car").toLowerCase();
+  const vehicleTypeMap = {
+    car: "car",
+    mobil: "car",
+    motor: "motorcycle",
+    motorcycle: "motorcycle",
+  };
+  if (!Object.prototype.hasOwnProperty.call(vehicleTypeMap, vehicleType)) {
+    throw new ApiError("Jenis kendaraan pada data reservasi dari API tidak valid.");
+  }
+
   return {
     id: String(item.id),
     customerName: item.customer_name,
     plate: item.plate,
+    vehicleType: vehicleTypeMap[vehicleType],
     arrivalTime: item.arrival_time,
     hasParking: Boolean(item.has_parking),
     slotCode: item.slot_code ?? item.slot?.code ?? null,
