@@ -153,6 +153,16 @@ function MapMotorSlot({ slot, center, role, updating, onChange }) {
   );
 }
 
+function motorSlotCenter(slot, index) {
+  const codeNumber = Number(slot.code.match(/^M(\d+)$/)?.[1]);
+  const position = Number.isInteger(codeNumber) && codeNumber > 0 ? codeNumber : index + 1;
+
+  return {
+    x: position % 2 === 1 ? 200 : 1010,
+    y: 205 + Math.floor((position - 1) / 2) * 82,
+  };
+}
+
 export default function ParkingMap({
   slots,
   motorSlots = [],
@@ -219,10 +229,7 @@ export default function ParkingMap({
           {motorSlots.length > 0
             ? motorSlots.map((slot, index) => (
               <MapMotorSlot
-                center={{
-                  x: index % 2 === 0 ? 80 : 1120,
-                  y: 205 + Math.floor(index / 2) * 82,
-                }}
+                center={motorSlotCenter(slot, index)}
                 key={slot.code}
                 onChange={onChangeMotorCount}
                 role={role}

@@ -22,6 +22,7 @@ function initialReservation() {
     customer_name: "",
     plate: "",
     vehicle_type: "car",
+    assignmentMode: "automatic",
     date: localStart.toISOString().slice(0, 10),
     time: localStart.toISOString().slice(11, 16),
   };
@@ -78,7 +79,7 @@ export default function ParkingView() {
   const { token, user, role, logout } = useAuth();
   const navigate = useNavigate();
   const isAdmin = role === "admin";
-  const canViewReservations = role === "admin" || role === "satpam";
+  const canViewReservations = isAdmin;
   const [page, setPage] = useState("overview");
   const [slots, setSlots] = useState([]);
   const [motorSlots, setMotorSlots] = useState([]);
@@ -584,6 +585,7 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
       customer_name: item.customerName,
       plate: item.plate,
       vehicle_type: item.vehicleType,
+      assignmentMode: "automatic",
       date: item.arrivalTime.slice(0, 10),
       time: item.arrivalTime.slice(11, 16),
     });
@@ -610,7 +612,7 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
           </label>
         </div>
         <div className="table-scroll">
-          <table>
+          <table className="reservation-table">
             <thead><tr><th>Pelanggan</th><th>Plat</th><th>Jenis kendaraan</th><th>Waktu datang</th><th>Slot</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
               {sortedReservations.map((item) => {
@@ -636,11 +638,31 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
                       </span>
                       <small>{timeLabel}</small>
                     </td>
-                    <td>{item.slotCode || (item.hasParking ? "Ditentukan API" : "Belum tersedia")}</td>
-                    <td>{item.hasParking ? "Slot ditetapkan" : "Menunggu slot"}</td>
+                    <td>
+                      <span className={`reservation-slot${item.hasParking ? " is-assigned" : " is-pending"}`}>
+                        {item.slotCode || (item.hasParking ? "Ditentukan API" : "Menunggu")}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`reservation-status ${item.isOverdue ? "is-overdue" : "is-waiting"}`}>
+                        {item.isOverdue ? "Terlambat" : "Menunggu"}
+                      </span>
+                    </td>
                     <td className="row-actions">
                       {isAdmin ? (
-                        <button className="btn btn-secondary" type="button" onClick={() => edit(item)}>Ubah</button>
+                        <>
+                          <button className="btn btn-secondary" type="button" onClick={() => edit(item)}>Ubah</button>
+                          <button
+                            aria-label="Tiba, belum didukung API"
+                            className="btn btn-arrival"
+                            disabled
+                            title="Backend API belum menyediakan aksi untuk mencatat kedatangan."
+                            type="button"
+                          >
+                            Tiba
+                          </button>
+                          <button className="btn btn-danger" type="button" onClick={() => onDelete(item.id)}>Batal</button>
+                        </>
                       ) : (
                         <button className="btn btn-danger" type="button" onClick={() => onDelete(item.id)}>Batalkan</button>
                       )}
@@ -686,6 +708,29 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
                 onChange={(event) => onDraft({ ...draft, time: event.target.value })}
               />
             </label>
+            <fieldset className="assignment-mode span-2">
+              <legend>Penentuan slot</legend>
+              <div role="group" aria-label="Mode penentuan slot">
+                <button
+                  aria-pressed={(draft.assignmentMode ?? "automatic") === "automatic"}
+                  className={`assignment-mode-button${(draft.assignmentMode ?? "automatic") === "automatic" ? " is-active" : ""}`}
+                  onClick={() => onDraft({ ...draft, assignmentMode: "automatic" })}
+                  type="button"
+                >
+                  Otomatis
+                </button>
+                <button
+                  aria-pressed="false"
+                  className="assignment-mode-button"
+                  disabled
+                  title="Backend API hanya mendukung penentuan slot otomatis."
+                  type="button"
+                >
+                  Manual
+                </button>
+              </div>
+              <small>Slot dipilih otomatis oleh backend saat reservasi masuk jendela penugasan.</small>
+            </fieldset>
             {isMotorReservation && (
               <p className="form-error span-2" role="alert">
                 API reservasi saat ini belum mendukung kendaraan motor. Reservasi motor tidak dapat disimpan sebelum backend diperbarui.
