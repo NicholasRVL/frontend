@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import ContactToggle from "../components/ContactToggle";
 import LiveClock from "../components/LiveClock";
@@ -20,15 +20,18 @@ export default function PublicParking() {
   useEffect(() => {
     async function loadPublicSlots() {
       try {
-        const [publicSlots, publicMotorSlots] = await Promise.all([
-          parkingService.publicSlots(),
-          motorSlotService.publicSlots(),
-        ]);
+        const publicSlots = await parkingService.publicSlots();
         setSlots(publicSlots);
-        setMotorSlots(publicMotorSlots);
         setLastUpdated(new Date());
       } catch (loadError) {
         setError(loadError.message || "Denah parkir gagal dimuat.");
+      }
+
+      try {
+        const publicMotorSlots = await motorSlotService.publicSlots();
+        setMotorSlots(publicMotorSlots);
+      } catch {
+        setMotorSlots([]);
       } finally {
         setLoading(false);
       }
@@ -36,23 +39,40 @@ export default function PublicParking() {
     loadPublicSlots();
   }, []);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
-    try {
-      const [publicSlots, publicMotorSlots] = await Promise.all([
-        parkingService.publicSlots(),
-        motorSlotService.publicSlots(),
-      ]);
-      setSlots(publicSlots);
-      setMotorSlots(publicMotorSlots);
-      setLastUpdated(new Date());
-    } catch (loadError) {
-      setError(loadError.message || "Denah parkir gagal dimuat.");
-    } finally {
-      setLoading(false);
+    const slotRequest = parkingService.publicSlots()
+      .then((publicSlots) => {
+        setSlots(publicSlots);
+        setLastUpdated(new Date());
+      })
+      .catch((loadError) => {
+        setError(loadError.message || "Denah parkir gagal dimuat.");
+      });
+    const motorRequest = motorSlotService.publicSlots()
+      .then(setMotorSlots)
+      .catch(() => setMotorSlots([]));
+
+    await Promise.all([slotRequest, motorRequest]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      refresh();
+    }, 30_000);
+    function refreshWhenVisible() {
+      if (document.visibilityState === "visible") refresh();
     }
-  }
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [refresh]);
 
   const counts = useMemo(() => slots.reduce((result, slot) => {
     result[slot.status] += 1;

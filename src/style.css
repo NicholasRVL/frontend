@@ -244,7 +244,8 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .reservation-status.is-overdue { background: #f8e8e6; color: var(--occupied-ink); }
 .reservation-status.is-waiting { background: #e9f1fb; color: #3972ad; }
 .reservation-status.is-arrived { background: #edf3eb; color: var(--available-ink); }
-.reservation-status.is-no-show { background: #f1eeeb; color: #786e64; }
+.reservation-status.is-arrived-late { background: #edf3eb; color: #557b5b; }
+.reservation-status.is-cancelled { background: #f1eeeb; color: #786e64; }
 .reservation-table .row-actions { display: flex; align-items: center; gap: 5px; }
 .reservation-table .row-actions .btn { min-height: 31px; padding: 0 9px; }
 .reservation-action-complete { color: #9b9289; }
@@ -482,6 +483,8 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .parking-map-legend strong { color: var(--charcoal); }
 .map-empty-notice { margin: 0 0 12px; padding: 9px 11px; border: 1px solid #d8cbbb; border-radius: 4px; background: #faf6ef; color: #655d54; font-size: 10px; }
 .parking-map-layout { min-width: 0; }
+.parking-map-toolbar-row { display: block; }
+.parking-expand-button { display: none; }
 .parking-map-scroll { overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid #c9beb2; border-radius: 8px; background: var(--surface-secondary); scrollbar-color: #9d8873 var(--surface-secondary); }
 .parking-map-svg { display: block; width: 100%; min-width: 1160px; height: auto; }
 .map-ground { fill: #f5f0f1; }
@@ -516,8 +519,11 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .map-slot-occupied .map-slot-shape { fill: var(--occupied); stroke: var(--occupied-line); }
 .map-slot-unknown .map-slot-shape { fill: var(--unknown); stroke: var(--unknown-line); stroke-dasharray: 5 3; }
 .map-slot-code { fill: #433b33; font: 700 11px "Manrope", sans-serif; pointer-events: none; }
-.map-slot-reference { fill: #655d54; font: 600 7px "DM Sans", sans-serif; pointer-events: none; }
 .map-slot-status { fill: #574f46; font: 600 7px "DM Sans", sans-serif; pointer-events: none; }
+.map-slot-plate { fill: #30281f; font: 700 8px "DM Sans", sans-serif; pointer-events: none; }
+.map-slot.is-slot-disabled { cursor: not-allowed; opacity: .38; }
+.map-slot.is-slot-disabled:hover { transform: none; }
+.map-slot.is-selectable-slot.is-slot-disabled .map-slot-shape { stroke-dasharray: 5 3; }
 .map-guard-post rect { fill: var(--outer); stroke: var(--wine-hover); stroke-width: 2; }
 .map-guard-title { fill: #fff; font: 700 12px "Manrope", sans-serif; letter-spacing: 1.2px; }
 .map-guard-caption { fill: #d6c5ca; font: 600 8px "DM Sans", sans-serif; letter-spacing: 1.5px; }
@@ -545,6 +551,25 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .map-detail-actions button { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 5px; background: white; color: var(--charcoal); font-size: 11px; font-weight: 600; }
 .map-detail-actions .map-action-occupied { border-color: var(--wine); background: var(--wine); color: white; }
 .map-detail-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.map-detail-loading { margin: 8px 0 0; color: var(--muted); font-size: 10px; }
+.map-detail-modal-backdrop { position: fixed; z-index: 170; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(38,31,27,.48); }
+.map-detail-modal-backdrop .map-detail-panel { width: min(360px, 100%); box-shadow: 0 18px 50px rgba(35,28,23,.28); }
+.manual-slot-map { max-width: 100%; min-height: 320px; padding: 16px 24px 24px; }
+.manual-slot-modal { width: min(90vw, 1440px); height: min(90vh, 900px); max-height: 90vh; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.manual-slot-modal .modal-head { min-height: 76px; }
+.manual-slot-map { min-height: 0; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; padding: 12px 16px 14px; overflow: hidden; }
+.manual-slot-map .parking-map-layout { min-height: 0; height: 100%; overflow: hidden; }
+.manual-slot-map .parking-map-layout.has-selection { display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px 14px; align-items: stretch; }
+.manual-slot-map .parking-map-layout.has-selection .parking-map-toolbar-row { grid-column: 1 / -1; grid-row: 1; }
+.manual-slot-map .parking-map-layout.has-selection .parking-map-scroll { grid-column: 1; grid-row: 2; min-height: 0; overflow: hidden; }
+.manual-slot-map .parking-map-layout.has-selection .parking-map-svg { width: 100%; height: 100%; min-width: 0; max-height: none; object-fit: contain; }
+.manual-slot-map .parking-map-layout.has-selection .map-detail-panel { grid-column: 2; grid-row: 2; align-self: stretch; margin-top: 0; overflow: hidden; }
+.manual-slot-map .parking-map-layout.has-selection .map-pan-hint,
+.manual-slot-map .parking-map-layout.has-selection .unplaced-slots { grid-column: 1 / -1; grid-row: 3; }
+.manual-slot-map .parking-map-layout:not(.has-selection) { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+.manual-slot-map .parking-map-layout:not(.has-selection) .parking-map-scroll { grid-row: 2; overflow: hidden; }
+.manual-slot-map .parking-map-layout:not(.has-selection) .parking-map-svg { width: 100%; height: 100%; min-width: 0; max-height: none; }
+.manual-slot-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .unplaced-slots { margin-top: 16px; padding: 14px; border: 1px solid #d8cbbb; border-radius: 6px; background: #faf6ef; }
 .unplaced-slots h3 { margin: 0; color: var(--charcoal); font: 700 13px "Manrope"; }
 .unplaced-slots p { margin: 4px 0 10px; color: var(--muted); font-size: 10px; }
@@ -570,9 +595,35 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 
 @media (max-width: 660px) {
   .public-map-card { padding: 14px; }
+  .manual-slot-modal { width: 96vw; height: 92vh; max-height: 92vh; }
+  .manual-slot-map { padding: 8px; gap: 6px; }
+  .manual-slot-map .parking-map-layout.has-selection,
+  .manual-slot-map .parking-map-layout:not(.has-selection) { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; }
+  .manual-slot-map .parking-map-layout.has-selection .parking-map-scroll,
+  .manual-slot-map .parking-map-layout:not(.has-selection) .parking-map-scroll { grid-column: 1; grid-row: 2; }
+  .manual-slot-map .parking-map-layout.has-selection .map-detail-panel { grid-column: 1; grid-row: 3; max-height: 150px; overflow: auto; }
+  .manual-slot-map .parking-map-layout.has-selection .parking-map-toolbar-row { grid-row: 1; }
+  .manual-slot-map .parking-map-layout.has-selection .map-pan-hint,
+  .manual-slot-map .parking-map-layout.has-selection .unplaced-slots { display: none; }
+  .manual-slot-actions { margin-top: 0; }
   .map-filters { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .map-filters button { min-height: 42px; padding: 0 6px; font-size: 10px; }
-  .parking-map-svg { min-width: 1160px; }
+  .parking-map-toolbar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .parking-expand-button { display: inline-flex; flex: 0 0 auto; min-height: 36px; padding: 0 10px; }
+  .parking-map-scroll { overflow-x: hidden; overflow-y: hidden; }
+  .parking-map-svg { width: 100%; min-width: 0; height: auto; max-height: none; }
+  .parking-map-layout.is-expanded { position: fixed; z-index: 140; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 8px; border: 0; border-radius: 0; background: var(--paper); box-shadow: none; }
+  .parking-map-layout.is-expanded .parking-map-toolbar-row { grid-row: 1; }
+  .parking-map-layout.is-expanded .parking-map-scroll { grid-row: 2; display: grid; place-items: center; overflow: hidden; }
+  .parking-map-layout.is-expanded .parking-map-svg { width: 100%; height: calc(100vh - 150px); min-width: 0; max-height: none; }
+  .parking-map-layout.is-expanded .map-pan-hint { grid-row: 3; margin: 0; text-align: center; }
+  .parking-map-layout.is-expanded .unplaced-slots { display: none; }
+  .map-slot-code { font-size: 22px; }
+  .map-slot-status { display: none; }
+  .map-slot-plate { font-size: 14px; }
+  .parking-map-layout.is-expanded .map-slot-code { font-size: 20px; }
+  .parking-map-layout.is-expanded .map-slot-status { display: block; font-size: 13px; }
+  .parking-map-layout.is-expanded .map-slot-plate { font-size: 13px; }
   .map-detail-panel { margin-top: 12px; padding: 15px; }
   .map-detail-actions { grid-template-columns: 1fr 1fr; }
   .parking-map-legend { gap: 10px; }

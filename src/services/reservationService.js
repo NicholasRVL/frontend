@@ -13,37 +13,31 @@ function normalizeReservation(item) {
     throw new ApiError("Data reservasi dari API tidak lengkap.");
   }
 
-  const arrivalStatuses = ["pending", "overdue", "arrived", "no_show"];
-  const hasArrivalStatus = item.arrival_status !== undefined && item.arrival_status !== null;
-  if (hasArrivalStatus && !arrivalStatuses.includes(item.arrival_status)) {
-    throw new ApiError("Status kedatangan dari API tidak valid. Perbarui backend untuk mendukung konfirmasi kedatangan.");
+  const statuses = ["menunggu", "tiba", "tiba_terlambat", "telat", "batal"];
+  if (!statuses.includes(item.status)) {
+    throw new ApiError("Status reservasi dari API tidak valid.");
   }
-  const arrivalStatus = hasArrivalStatus
-    ? item.arrival_status
-    : (item.is_overdue ? "overdue" : "pending");
 
   const vehicleType = String(item.vehicle_type ?? item.vehicleType ?? "car").toLowerCase();
   const vehicleTypeMap = {
-    car: "car",
     mobil: "car",
     motor: "motorcycle",
-    motorcycle: "motorcycle",
   };
-  if (!Object.prototype.hasOwnProperty.call(vehicleTypeMap, vehicleType)) {
+  if (!Object.prototype.hasOwnProperty.call(vehicleTypeMap, vehicleType) && vehicleType !== "car" && vehicleType !== "motorcycle") {
     throw new ApiError("Jenis kendaraan pada data reservasi dari API tidak valid.");
   }
+  const normalizedVehicleType = vehicleTypeMap[vehicleType] ?? (vehicleType === "motorcycle" ? "motorcycle" : "car");
+  const slotCode = item.slot_code ?? item.assigned_slot_code ?? item.slot?.code ?? null;
 
   return {
     id: String(item.id),
     customerName: item.customer_name,
     plate: item.plate,
-    vehicleType: vehicleTypeMap[vehicleType],
+    vehicleType: normalizedVehicleType,
     arrivalTime: item.arrival_time,
-    hasParking: Boolean(item.has_parking),
-    slotCode: item.slot_code ?? item.assigned_slot_code ?? item.slot?.code ?? null,
-    arrivalStatus,
-    supportsAttendanceConfirmation: hasArrivalStatus,
-    isOverdue: hasArrivalStatus ? arrivalStatus === "overdue" : Boolean(item.is_overdue),
+    hasParking: Boolean(slotCode),
+    slotCode,
+    status: item.status,
   };
 }
 
@@ -67,15 +61,10 @@ export const reservationService = {
       body: JSON.stringify(reservation),
     });
   },
-  confirmAttendance(token, id, status) {
-    if (status !== "arrived" && status !== "no_show") {
-      throw new ApiError("Status konfirmasi harus arrived atau no_show.");
-    }
-
-    return apiRequest(`/reservations/${encodeURIComponent(String(id))}/attendance`, {
-      method: "PUT",
+  confirmArrival(token, id) {
+    return apiRequest(`/reservations/${encodeURIComponent(String(id))}/arrive`, {
+      method: "POST",
       token,
-      body: JSON.stringify({ status }),
     });
   },
   remove(token, id) {

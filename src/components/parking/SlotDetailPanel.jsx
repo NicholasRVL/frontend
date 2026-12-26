@@ -1,24 +1,27 @@
-const STATUS_LABELS = {
-  available: "Tersedia",
-  reserved: "Dipesan",
-  occupied: "Terisi",
-  unknown: "Status belum diketahui",
-};
+import { formatSlotCode } from "./parkingLayout";
+import { PARKING_STATUS_LABELS } from "../../services/parkingService";
 
-export default function SlotDetailPanel({ slot, referenceCode, updatedAt, role, onClose, onChangeStatus }) {
+const STATUS_LABELS = PARKING_STATUS_LABELS;
+
+export default function SlotDetailPanel({ slot, updatedAt, role, onClose, onChangeStatus, updatingSlotId }) {
   if (!slot) return null;
+  const isUpdating = updatingSlotId === slot.rawId;
+  const displayCode = slot.displayCode ?? formatSlotCode(slot.id);
 
-  return (
+  const content = (
     <aside className="map-detail-panel" aria-labelledby="slot-detail-title">
       <div className="map-detail-heading">
         <div>
           <p className="map-detail-eyebrow">DETAIL SLOT</p>
-          <h3 id="slot-detail-title">{slot.id}</h3>
+          <h3 id="slot-detail-title">{displayCode}</h3>
         </div>
         <button
           aria-label="Tutup detail slot"
           className="map-detail-close"
-          onClick={onClose}
+          onClick={(event) => {
+            event.stopPropagation();
+            onClose();
+          }}
           type="button"
         >
           ×
@@ -27,14 +30,8 @@ export default function SlotDetailPanel({ slot, referenceCode, updatedAt, role, 
       <dl className="map-detail-list">
         <div>
           <dt>Kode slot</dt>
-          <dd>{slot.id}</dd>
+          <dd>{displayCode}</dd>
         </div>
-        {referenceCode && (
-          <div>
-            <dt>Posisi denah</dt>
-            <dd>{referenceCode}</dd>
-          </div>
-        )}
         <div>
           <dt>Status</dt>
           <dd><span className={`map-status-text status-${slot.status}`}>{STATUS_LABELS[slot.status]}</span></dd>
@@ -43,6 +40,12 @@ export default function SlotDetailPanel({ slot, referenceCode, updatedAt, role, 
           <div>
             <dt>Informasi</dt>
             <dd>Terkunci oleh reservasi aktif</dd>
+          </div>
+        )}
+        {slot.plate && (
+          <div>
+            <dt>Nomor plat</dt>
+            <dd>{slot.plate}</dd>
           </div>
         )}
         {updatedAt && (
@@ -56,7 +59,7 @@ export default function SlotDetailPanel({ slot, referenceCode, updatedAt, role, 
         <div className="map-detail-actions">
           <button
             className="map-action-occupied"
-            disabled={slot.locked || slot.status === "occupied"}
+            disabled={isUpdating || slot.locked || slot.status === "occupied"}
             onClick={() => onChangeStatus(slot, "occupied")}
             type="button"
           >
@@ -64,14 +67,19 @@ export default function SlotDetailPanel({ slot, referenceCode, updatedAt, role, 
           </button>
           <button
             className="map-action-empty"
-            disabled={slot.locked || slot.status === "available"}
+            disabled={isUpdating || slot.locked || slot.status === "available"}
             onClick={() => onChangeStatus(slot, "empty")}
             type="button"
           >
             Tandai tersedia
           </button>
+          {isUpdating && <p className="map-detail-loading" role="status">Memperbarui status slot...</p>}
         </div>
       )}
     </aside>
   );
+
+  return role === "satpam"
+    ? <div className="map-detail-modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>{content}</div>
+    : content;
 }

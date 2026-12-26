@@ -1,21 +1,20 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   PARKING_LAYOUT,
   PARKING_MAP_VIEWBOX,
   SLOT_POSITION_BY_CODE,
+  formatSlotCode,
 } from "./parkingLayout";
 import ParkingLegend from "./ParkingLegend";
 import SlotDetailPanel from "./SlotDetailPanel";
+import { PARKING_STATUS_LABELS, normalizeParkingStatus } from "../../services/parkingService";
 
-const STATUS_LABELS = {
-  available: "Tersedia",
-  reserved: "Dipesan",
-  occupied: "Terisi",
-  unknown: "Belum diketahui",
-};
+const STATUS_LABELS = PARKING_STATUS_LABELS;
 
-function MapSlot({ position, slot, selected, dimmed, onSelect }) {
-  const status = slot?.status ?? "unknown";
+function MapSlot({ position, slot, selected, dimmed, onSelect, selectable }) {
+  const status = normalizeParkingStatus(slot?.status) ?? "unknown";
+  const displayCode = slot?.displayCode ?? formatSlotCode(slot?.id ?? position.code);
+  const canSelect = !selectable || (status === "available" && !slot?.locked);
   const transform = position.rotation
     ? `rotate(${position.rotation} ${position.x} ${position.y})`
     : undefined;
@@ -23,26 +22,35 @@ function MapSlot({ position, slot, selected, dimmed, onSelect }) {
   function handleKeyDown(event) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      onSelect(slot || { id: position.code, status: "unknown", isUnmapped: false });
+      if (canSelect) onSelect(slot || { id: position.code, status: "unknown", isUnmapped: false });
     }
+  }
+
+  function activate() {
+    if (canSelect) onSelect(slot || { id: position.code, status: "unknown", isUnmapped: false });
   }
 
   return (
     <g transform={transform}>
       <g
-        aria-label={`${slot?.id ?? position.code}, ${STATUS_LABELS[status]}${position.referenceCode ? `, posisi ${position.referenceCode}` : ""}`}
+        aria-label={`${displayCode}, ${STATUS_LABELS[status]}`}
+        data-slot-code={displayCode}
+        data-slot-status={status}
+        data-backend-status={slot?.rawStatus ?? slot?.status ?? ""}
         className={[
           "map-slot",
           `map-slot-${status}`,
           selected ? "is-selected" : "",
           dimmed && !selected ? "is-dimmed" : "",
+          selectable ? "is-selectable-slot" : "",
+          selectable && !canSelect ? "is-slot-disabled" : "",
         ].filter(Boolean).join(" ")}
-        onClick={() => onSelect(slot || { id: position.code, status: "unknown", isUnmapped: false })}
+        onClick={activate}
         onKeyDown={handleKeyDown}
         role="button"
         tabIndex={0}
       >
-        <title>{`${slot?.id ?? position.code} · ${STATUS_LABELS[status]}${position.referenceCode ? ` · posisi ${position.referenceCode}` : ""}`}</title>
+        <title>{`${displayCode} · ${STATUS_LABELS[status]}`}</title>
         <rect
           className="map-slot-shape"
           height={position.height}
@@ -52,14 +60,16 @@ function MapSlot({ position, slot, selected, dimmed, onSelect }) {
           y={position.y - position.height / 2}
         />
         <text className="map-slot-code" textAnchor="middle" x={position.x} y={position.y - 2}>
-          {slot?.id ?? position.code}
-        </text>
-        <text className="map-slot-reference" textAnchor="middle" x={position.x} y={position.y + 9}>
-          {position.referenceCode}
+          {displayCode}
         </text>
         <text className="map-slot-status" textAnchor="middle" x={position.x} y={position.y + 20}>
           {STATUS_LABELS[status]}
         </text>
+        {slot?.plate && (
+          <text className="map-slot-plate" textAnchor="middle" x={position.x} y={position.y + 31}>
+            {slot.plate.length > 12 ? `${slot.plate.slice(0, 11)}…` : slot.plate}
+          </text>
+        )}
       </g>
     </g>
   );
@@ -174,32 +184,76 @@ export default function ParkingMap({
   updatedAt,
   role,
   onSelect,
-  onClose,
   onChangeStatus,
+  selectable = false,
+  updatingSlotId,
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(() => Boolean(selected));
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function closeOnEscape(event) {
+      if (event.key === "Escape") setExpanded(false);
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [expanded]);
   const { slotsByCode, unplacedSlots, counts, unknownCount } = useMemo(() => {
-    const byCode = new Map(slots.map((slot) => [slot.id, slot]));
+    const normalizedSlots = slots.map((slot) => ({
+      ...slot,
+      status: normalizeParkingStatus(slot.status)
+        ?? normalizeParkingStatus(slot.rawStatus)
+        ?? "unknown",
+    }));
+    const byCode = new Map(normalizedSlots.map((slot) => [slot.id, slot]));
+    const unknownStatusCount = normalizedSlots.filter((slot) => slot.status === "unknown").length;
     return {
       slotsByCode: byCode,
-      unplacedSlots: slots.filter((slot) => !SLOT_POSITION_BY_CODE.has(slot.id)),
-      counts: slots.reduce((result, slot) => {
-        result[slot.status] += 1;
+      unplacedSlots: normalizedSlots.filter((slot) => !SLOT_POSITION_BY_CODE.has(slot.id)),
+      counts: normalizedSlots.reduce((result, slot) => {
+        if (Object.prototype.hasOwnProperty.call(result, slot.status)) {
+          result[slot.status] += 1;
+        }
         return result;
       }, { available: 0, reserved: 0, occupied: 0 }),
-      unknownCount: PARKING_LAYOUT.filter((position) => !byCode.has(position.code)).length,
+      unknownCount: PARKING_LAYOUT.filter((position) => !byCode.has(position.code)).length + unknownStatusCount,
     };
   }, [slots]);
 
-  const selectedSlot = selected
+  const selectedSlot = detailOpen && selected
     ? slotsByCode.get(selected.id)
       ?? (SLOT_POSITION_BY_CODE.has(selected.id)
         ? { id: selected.id, status: "unknown" }
         : null)
     : null;
 
+  function handleMapSelect(slot) {
+    setDetailOpen(true);
+    onSelect(slot);
+  }
+
+  function closeDetail() {
+    setDetailOpen(false);
+  }
+
   return (
-    <div className={`parking-map-layout ${selectedSlot ? "has-selection" : ""}`}>
-      <ParkingLegend counts={counts} unknownCount={unknownCount} />
+    <div className={`parking-map-layout ${selectedSlot ? "has-selection" : ""}${expanded ? " is-expanded" : ""}`}>
+      <div className="parking-map-toolbar-row">
+        <ParkingLegend counts={counts} unknownCount={unknownCount} />
+        <button
+          className="btn btn-secondary parking-expand-button"
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? "Kembali normal" : "Expand"}
+        </button>
+      </div>
       <div className="parking-map-scroll" tabIndex={0} aria-label="Denah parkir, geser horizontal untuk melihat seluruh area">
         <svg
           aria-label="Denah parkir Coventown"
@@ -247,10 +301,11 @@ export default function ParkingMap({
             <MapSlot
               dimmed={filter !== "all" && slotsByCode.get(position.code)?.status !== filter}
               key={position.code}
-              onSelect={onSelect}
+              onSelect={handleMapSelect}
               position={position}
               selected={selectedSlot?.id === position.code}
               slot={slotsByCode.get(position.code)}
+              selectable={selectable}
             />
           ))}
 
@@ -273,7 +328,7 @@ export default function ParkingMap({
         </svg>
       </div>
 
-      <p className="map-pan-hint">Geser denah ke samping untuk melihat seluruh area parkir.</p>
+      <p className="map-pan-hint">Denah menyesuaikan ukuran layar.</p>
 
       {unplacedSlots.length > 0 && (
         <section className="unplaced-slots" aria-labelledby="unplaced-slots-title">
@@ -285,10 +340,10 @@ export default function ParkingMap({
                 aria-pressed={selectedSlot?.id === slot.id}
                 className={`unplaced-slot status-${slot.status}${filter !== "all" && slot.status !== filter ? " is-dimmed" : ""}`}
                 key={slot.id}
-                onClick={() => onSelect({ ...slot, isUnmapped: true })}
+                onClick={() => handleMapSelect({ ...slot, isUnmapped: true })}
                 type="button"
               >
-                <strong>{slot.id}</strong>
+                <strong>{slot.displayCode ?? formatSlotCode(slot.id)}</strong>
                 <span>{STATUS_LABELS[slot.status]}</span>
               </button>
             ))}
@@ -299,11 +354,11 @@ export default function ParkingMap({
       <SlotDetailPanel
         key={selectedSlot?.id ?? "no-selection"}
         onChangeStatus={onChangeStatus}
-        onClose={onClose}
-        referenceCode={SLOT_POSITION_BY_CODE.get(selectedSlot?.id)?.referenceCode}
+        onClose={closeDetail}
         role={role}
         slot={selectedSlot}
         updatedAt={updatedAt}
+        updatingSlotId={updatingSlotId}
       />
     </div>
   );
