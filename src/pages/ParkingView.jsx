@@ -15,13 +15,26 @@ function today() {
   return localDate.toISOString().slice(0, 10);
 }
 
+const RESERVATION_STATUS_LABELS = {
+  pending: "Menunggu",
+  overdue: "Terlambat",
+  arrived: "Tiba",
+  no_show: "Tidak datang",
+};
+
+const RESERVATION_STATUS_CLASSES = {
+  pending: "is-waiting",
+  overdue: "is-overdue",
+  arrived: "is-arrived",
+  no_show: "is-no-show",
+};
+
 function initialReservation() {
   const start = new Date(Date.now() + 60_000);
   const localStart = new Date(start.getTime() - start.getTimezoneOffset() * 60_000);
   return {
     customer_name: "",
     plate: "",
-    vehicle_type: "car",
     assignmentMode: "automatic",
     date: localStart.toISOString().slice(0, 10),
     time: localStart.toISOString().slice(11, 16),
@@ -31,7 +44,10 @@ function initialReservation() {
 function PageHeader({ title, subtitle, children }) {
   return (
     <div className="page-heading">
-      <div><h1>{title}</h1><p>{subtitle}</p></div>
+      <div>
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
+      </div>
       {children}
     </div>
   );
@@ -67,7 +83,9 @@ function AdminFormModal({ title, subtitle, onClose, children }) {
             <h2 id="admin-modal-title">{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button className="modal-close" type="button" onClick={onClose} aria-label="Tutup modal">&times;</button>
+          <button className="modal-close" type="button" onClick={onClose} aria-label="Tutup modal">
+            &times;
+          </button>
         </div>
         {children}
       </section>
@@ -88,6 +106,7 @@ export default function ParkingView() {
   const [date, setDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [updatingReservationId, setUpdatingReservationId] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pinError, setPinError] = useState("");
@@ -113,10 +132,22 @@ export default function ParkingView() {
     await Promise.all([loadSlots(), loadMotorSlots()]);
   }, [loadMotorSlots, loadSlots]);
 
-  const loadReservations = useCallback(async (filterDate = date) => {
-    if (!canViewReservations) return;
-    setReservations(await reservationService.list(token, filterDate));
-  }, [canViewReservations, date, token]);
+  const loadReservations = useCallback(
+    async (filterDate = date) => {
+      if (!canViewReservations) return;
+      setReservations(await reservationService.list(token, filterDate));
+    },
+    [canViewReservations, date, token],
+  );
+
+  const refreshReservations = useCallback(async () => {
+    try {
+      await loadReservations();
+      setError("");
+    } catch (refreshError) {
+      setError(refreshError.message || "Gagal memperbarui daftar reservasi.");
+    }
+  }, [loadReservations]);
 
   const loadUsers = useCallback(async () => {
     if (!isAdmin) return;
@@ -180,10 +211,17 @@ export default function ParkingView() {
     loadUserPage();
   }, [isAdmin, loadUsers, page]);
 
-  const counts = useMemo(() => slots.reduce((result, slot) => {
-    result[slot.status] += 1;
-    return result;
-  }, { available: 0, reserved: 0, occupied: 0 }), [slots]);
+  const counts = useMemo(
+    () =>
+      slots.reduce(
+        (result, slot) => {
+          result[slot.status] += 1;
+          return result;
+        },
+        { available: 0, reserved: 0, occupied: 0 },
+      ),
+    [slots],
+  );
 
   async function changeStatus(slot, status) {
     setError("");
@@ -246,15 +284,51 @@ export default function ParkingView() {
     }
   }
 
-  async function deleteReservation(id) {
-    if (!window.confirm("Batalkan reservasi ini?")) return;
+  async function confirmReservationAttendance(id, status) {
+    if (status === "no_show" && !window.confirm("Konfirmasi kendaraan tidak datang? Reservasi tetap tersimpan sebagai riwayat dan slot dilepas.")) {
+      return;
+    }
+
+    setUpdatingReservationId(id);
     setError("");
+    setNotice("");
+    try {
+      await reservationService.confirmAttendance(token, id, status);
+      setNotice(status === "arrived"
+        ? "Kedatangan kendaraan berhasil dikonfirmasi."
+        : "Reservasi ditandai tidak datang dan tetap tersimpan sebagai riwayat.");
+      try {
+        await Promise.all([loadReservations(), loadSlots()]);
+      } catch (refreshError) {
+        setError(`Konfirmasi berhasil, tetapi data terbaru gagal dimuat: ${refreshError.message || "kesalahan jaringan"}`);
+      }
+    } catch (confirmationError) {
+      setError(confirmationError.message || "Gagal mengonfirmasi kedatangan.");
+    } finally {
+      setUpdatingReservationId(null);
+    }
+  }
+
+  async function cancelReservation(id) {
+    if (!window.confirm("Batalkan reservasi ini? Data akan dihapus dari daftar dan slot yang terkait dilepas.")) {
+      return;
+    }
+
+    setUpdatingReservationId(id);
+    setError("");
+    setNotice("");
     try {
       await reservationService.remove(token, id);
-      await Promise.all([loadReservations(), loadSlots()]);
       setNotice("Reservasi berhasil dibatalkan.");
-    } catch (deleteError) {
-      setError(deleteError.message || "Gagal membatalkan reservasi.");
+      try {
+        await Promise.all([loadReservations(), loadSlots()]);
+      } catch (refreshError) {
+        setError(`Reservasi berhasil dibatalkan, tetapi data terbaru gagal dimuat: ${refreshError.message || "kesalahan jaringan"}`);
+      }
+    } catch (cancelError) {
+      setError(cancelError.message || "Gagal membatalkan reservasi.");
+    } finally {
+      setUpdatingReservationId(null);
     }
   }
 
@@ -332,9 +406,7 @@ export default function ParkingView() {
     { id: "overview", label: "Ringkasan" },
     { id: "slots", label: "Peta Parkir" },
     ...(canViewReservations ? [{ id: "reservations", label: "Reservasi" }] : []),
-    ...(isAdmin
-      ? [{ id: "users", label: "Pengguna" }]
-      : []),
+    ...(isAdmin ? [{ id: "users", label: "Pengguna" }] : []),
   ];
 
   useEffect(() => {
@@ -362,28 +434,21 @@ export default function ParkingView() {
 
   return (
     <div className="app-shell">
-      {mobileSidebarOpen && (
-        <button
-          className="mobile-sidebar-overlay"
-          type="button"
-          aria-label="Tutup navigasi"
-          onClick={() => setMobileSidebarOpen(false)}
-        />
-      )}
+      {mobileSidebarOpen && <button className="mobile-sidebar-overlay" type="button" aria-label="Tutup navigasi" onClick={() => setMobileSidebarOpen(false)} />}
       <aside className={`sidebar${mobileSidebarOpen ? " is-open" : ""}`}>
         <Link className="brand" to="/">
           <img className="brand-logo" src="/coventown_logo.png" alt="" />
-          <span className="brand-copy"><strong>COVENTOWN</strong><small>Parking Management</small></span>
+          <span className="brand-copy">
+            <strong>COVENTOWN</strong>
+            <small>Parking Management</small>
+          </span>
         </Link>
-        <button className="sidebar-close" type="button" aria-label="Tutup sidebar" onClick={() => setMobileSidebarOpen(false)}>&times;</button>
+        <button className="sidebar-close" type="button" aria-label="Tutup sidebar" onClick={() => setMobileSidebarOpen(false)}>
+          &times;
+        </button>
         <nav aria-label="Navigasi dashboard">
           {navItems.map((item) => (
-            <button
-              className={page === item.id ? "active" : ""}
-              key={item.id}
-              onClick={() => navigateDashboard(item.id)}
-              type="button"
-            >
+            <button className={page === item.id ? "active" : ""} key={item.id} onClick={() => navigateDashboard(item.id)} type="button">
               <span>{item.label}</span>
             </button>
           ))}
@@ -397,40 +462,56 @@ export default function ParkingView() {
           <button className="support-link" type="button" onClick={refresh}>
             <span>Segarkan data</span>
           </button>
-          <button className="sidebar-logout" type="button" onClick={signOut}>Keluar</button>
+          <button className="sidebar-logout" type="button" onClick={signOut}>
+            Keluar
+          </button>
         </div>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
           <div className="header-left">
-            <button
-              className="hamburger-btn"
-              type="button"
-              aria-label="Buka navigasi"
-              aria-expanded={mobileSidebarOpen}
-              onClick={() => setMobileSidebarOpen(true)}
-            >
+            <button className="hamburger-btn" type="button" aria-label="Buka navigasi" aria-expanded={mobileSidebarOpen} onClick={() => setMobileSidebarOpen(true)}>
               <span />
               <span />
               <span />
             </button>
-            <div className="venue-context"><span>LOKASI AKTIF</span><strong>Coventown Parking</strong></div>
+            <div className="venue-context">
+              <span>LOKASI AKTIF</span>
+              <strong>Coventown Parking</strong>
+            </div>
           </div>
           <LiveClock />
           <div className="top-actions">
             <div className="profile">
               <div className="avatar">{user?.username?.slice(0, 2).toUpperCase()}</div>
-              <div><strong>{user?.username}</strong><span>{isAdmin ? "Administrator" : "Satpam"}</span></div>
-              <button className="btn btn-secondary" type="button" onClick={signOut}>Keluar</button>
+              <div>
+                <strong>{user?.username}</strong>
+                <span>{isAdmin ? "Administrator" : "Satpam"}</span>
+              </div>
+              <button className="btn btn-secondary" type="button" onClick={signOut}>
+                Keluar
+              </button>
             </div>
           </div>
         </header>
 
         <main>
-          {error && <div className="form-error api-error" role="alert">{error}</div>}
-          {notice && <div className="dashboard-notice" role="status">{notice}</div>}
-          {loading && <p className="loading-line" role="status">Memuat data dari API...</p>}
+          {error && (
+            <div className="form-error api-error" role="alert">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="dashboard-notice" role="status">
+              {notice}
+            </div>
+          )}
+          {loading && (
+            <p className="loading-line" role="status">
+              Memuat data dari API...
+            </p>
+          )}
 
           {page === "overview" && (
             <>
@@ -438,7 +519,9 @@ export default function ParkingView() {
                 title="Ringkasan parkir"
                 subtitle={`${new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · Data langsung dari server`}
               >
-                <button className="btn btn-secondary" type="button" onClick={refresh} disabled={loading}>Segarkan</button>
+                <button className="btn btn-secondary" type="button" onClick={refresh} disabled={loading}>
+                  Segarkan
+                </button>
               </PageHeader>
               <div className="metrics">
                 <Metric label="Total slot" value={slots.length} status="total" />
@@ -448,8 +531,13 @@ export default function ParkingView() {
               </div>
               <section>
                 <div className="section-heading">
-                  <div><h2>Peta parkir langsung</h2><p>Status slot operasional dari API Coventown.</p></div>
-                  <button className="text-link" type="button" onClick={() => setPage("slots")}>Buka peta →</button>
+                  <div>
+                    <h2>Peta parkir langsung</h2>
+                    <p>Status slot operasional dari API Coventown.</p>
+                  </div>
+                  <button className="text-link" type="button" onClick={() => setPage("slots")}>
+                    Buka peta →
+                  </button>
                 </div>
                 <ParkingControls filter={mapFilter} onChangeFilter={setMapFilter} />
                 <ParkingMap
@@ -472,13 +560,14 @@ export default function ParkingView() {
 
           {page === "slots" && (
             <>
-              <PageHeader
-                title="Peta parkir"
-                subtitle={isAdmin ? "Pantau status seluruh slot parkir." : "Perbarui status slot sesuai kondisi operasional."}
-              >
+              <PageHeader title="Peta parkir" subtitle={isAdmin ? "Pantau status seluruh slot parkir." : "Perbarui status slot sesuai kondisi operasional."}>
                 <div className="map-page-actions">
-                  <button className="btn btn-secondary" type="button" onClick={refresh} disabled={loading}>Segarkan</button>
-                  <Link className="btn btn-secondary" to="/">Denah publik</Link>
+                  <button className="btn btn-secondary" type="button" onClick={refresh} disabled={loading}>
+                    Segarkan
+                  </button>
+                  <Link className="btn btn-secondary" to="/">
+                    Denah publik
+                  </Link>
                 </div>
               </PageHeader>
               <ParkingControls filter={mapFilter} onChangeFilter={setMapFilter} />
@@ -503,12 +592,18 @@ export default function ParkingView() {
             <ReservationsPanel
               date={date}
               isAdmin={isAdmin}
-              onDateChange={(nextDate) => { setLoading(true); setDate(nextDate); }}
+              onDateChange={(nextDate) => {
+                setLoading(true);
+                setDate(nextDate);
+              }}
               reservations={reservations}
               draft={reservationDraft}
               onDraft={setReservationDraft}
               onSave={saveReservation}
-              onDelete={deleteReservation}
+              onCancelReservation={cancelReservation}
+              onConfirmAttendance={confirmReservationAttendance}
+              onRefresh={refreshReservations}
+              updatingReservationId={updatingReservationId}
               saving={saving}
             />
           )}
@@ -539,7 +634,10 @@ function Metric({ label, value, status }) {
   return (
     <div className="metric">
       <div className={`metric-icon metric-${status}`} aria-hidden="true" />
-      <div><p>{label}</p><strong>{value}</strong></div>
+      <div>
+        <p>{label}</p>
+        <strong>{value}</strong>
+      </div>
     </div>
   );
 }
@@ -552,21 +650,15 @@ function ParkingControls({ filter, onChangeFilter }) {
   );
 }
 
-function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, onDraft, onSave, onDelete, saving }) {
+function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, onDraft, onSave, onCancelReservation, onConfirmAttendance, onRefresh, updatingReservationId, saving }) {
   const [currentTime, setCurrentTime] = useState(() => Date.now());
-  const isMotorReservation = draft?.vehicle_type === "motorcycle";
   useEffect(() => {
-    const timer = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
+    const timer = window.setInterval(() => {
+      setCurrentTime(Date.now());
+      onRefresh();
+    }, 60_000);
     return () => window.clearInterval(timer);
-  }, []);
-
-  function handleSave(event) {
-    if (isMotorReservation) {
-      event.preventDefault();
-      return;
-    }
-    onSave(event);
-  }
+  }, [onRefresh]);
 
   const sortedReservations = [...reservations].sort((first, second) => {
     const firstTime = new Date(first.arrivalTime).getTime();
@@ -584,7 +676,6 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
       id: item.id,
       customer_name: item.customerName,
       plate: item.plate,
-      vehicle_type: item.vehicleType,
       assignmentMode: "automatic",
       date: item.arrivalTime.slice(0, 10),
       time: item.arrivalTime.slice(11, 16),
@@ -593,10 +684,7 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
 
   return (
     <>
-      <PageHeader
-        title="Reservasi"
-        subtitle={isAdmin ? "Kelola reservasi dan waktu kedatangan." : "Satpam dapat membatalkan reservasi yang tidak jadi."}
-      >
+      <PageHeader title="Reservasi" subtitle={isAdmin ? "Kelola reservasi dan waktu kedatangan." : "Satpam dapat membatalkan reservasi yang tidak jadi."}>
         {isAdmin && (
           <button className="btn btn-primary" type="button" onClick={() => onDraft(initialReservation())}>
             + Tambah Reservasi
@@ -613,12 +701,24 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
         </div>
         <div className="table-scroll">
           <table className="reservation-table">
-            <thead><tr><th>Pelanggan</th><th>Plat</th><th>Jenis kendaraan</th><th>Waktu datang</th><th>Slot</th><th>Status</th><th>Aksi</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Pelanggan</th>
+                <th>Plat</th>
+                <th>Jenis kendaraan</th>
+                <th>Waktu datang</th>
+                <th>Slot</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
             <tbody>
               {sortedReservations.map((item) => {
                 const arrivalDate = new Date(item.arrivalTime);
                 const dateKey = `${arrivalDate.getFullYear()}-${String(arrivalDate.getMonth() + 1).padStart(2, "0")}-${String(arrivalDate.getDate()).padStart(2, "0")}`;
                 const isToday = dateKey === todayDate;
+                const isUpdating = updatingReservationId === item.id;
+                const statusLabel = item.supportsAttendanceConfirmation ? RESERVATION_STATUS_LABELS[item.arrivalStatus] : item.isOverdue ? "Terlambat (API lama)" : "Menunggu";
                 const dateLabel = arrivalDate.toLocaleDateString("id-ID", { dateStyle: "medium" });
                 const timeLabel = arrivalDate.toLocaleTimeString("id-ID", {
                   hour: "2-digit",
@@ -629,7 +729,9 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
                 return (
                   <tr key={item.id}>
                     <td>{item.customerName}</td>
-                    <td><span className="plate">{item.plate}</span></td>
+                    <td>
+                      <span className="plate">{item.plate}</span>
+                    </td>
                     <td>{item.vehicleType === "motorcycle" ? "Motor" : "Mobil"}</td>
                     <td>
                       <span className={`reservation-date${isToday ? " reservation-date-today" : ""}`}>
@@ -639,38 +741,69 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
                       <small>{timeLabel}</small>
                     </td>
                     <td>
-                      <span className={`reservation-slot${item.hasParking ? " is-assigned" : " is-pending"}`}>
-                        {item.slotCode || (item.hasParking ? "Ditentukan API" : "Menunggu")}
+                      <span className={`reservation-slot${item.hasParking ? " is-assigned" : item.slotCode ? " is-released" : " is-pending"}`}>
+                        {item.slotCode ? `${item.slotCode}${item.hasParking ? "" : " · dilepas"}` : item.hasParking ? "Ditentukan API" : "Menunggu"}
                       </span>
                     </td>
                     <td>
-                      <span className={`reservation-status ${item.isOverdue ? "is-overdue" : "is-waiting"}`}>
-                        {item.isOverdue ? "Terlambat" : "Menunggu"}
-                      </span>
+                      <span className={`reservation-status ${RESERVATION_STATUS_CLASSES[item.arrivalStatus]}`}>{statusLabel}</span>
                     </td>
                     <td className="row-actions">
-                      {isAdmin ? (
+                      {isAdmin && item.arrivalStatus === "pending" && (
                         <>
-                          <button className="btn btn-secondary" type="button" onClick={() => edit(item)}>Ubah</button>
+                          <button className="btn btn-secondary" disabled={isUpdating} type="button" onClick={() => edit(item)}>
+                            Ubah
+                          </button>
                           <button
-                            aria-label="Tiba, belum didukung API"
+                            aria-label="Tiba, tersedia setelah reservasi terlambat"
                             className="btn btn-arrival"
                             disabled
-                            title="Backend API belum menyediakan aksi untuk mencatat kedatangan."
+                            title="API hanya menerima konfirmasi kedatangan setelah reservasi berstatus terlambat."
                             type="button"
                           >
                             Tiba
                           </button>
-                          <button className="btn btn-danger" type="button" onClick={() => onDelete(item.id)}>Batal</button>
+                          <button className="btn btn-danger" disabled={isUpdating} type="button" onClick={() => onCancelReservation(item.id)}>
+                            Batal
+                          </button>
                         </>
-                      ) : (
-                        <button className="btn btn-danger" type="button" onClick={() => onDelete(item.id)}>Batalkan</button>
+                      )}
+                      {isAdmin && item.arrivalStatus === "overdue" && (
+                        <>
+                          {item.supportsAttendanceConfirmation ? (
+                            <>
+                              <button className="btn btn-secondary" disabled={isUpdating} type="button" onClick={() => edit(item)}>
+                                Ubah
+                              </button>
+                              <button className="btn btn-arrival" disabled={isUpdating} type="button" onClick={() => onConfirmAttendance(item.id, "arrived")}>
+                                Tiba
+                              </button>
+                              <button className="btn btn-danger" disabled={isUpdating} type="button" onClick={() => onConfirmAttendance(item.id, "no_show")}>
+                                Tidak datang
+                              </button>
+                            </>
+                          ) : (
+                            <span className="reservation-action-unavailable">API belum mendukung konfirmasi kedatangan</span>
+                          )}
+                          <button className="btn btn-danger" disabled={isUpdating} type="button" onClick={() => onCancelReservation(item.id)}>
+                            Batal
+                          </button>
+                        </>
+                      )}
+                      {isAdmin && !["pending", "overdue"].includes(item.arrivalStatus) && (
+                        <span className="reservation-action-complete" aria-label="Konfirmasi selesai">
+                          —
+                        </span>
                       )}
                     </td>
                   </tr>
                 );
               })}
-              {reservations.length === 0 && <tr><td colSpan="7">Tidak ada reservasi.</td></tr>}
+              {reservations.length === 0 && (
+                <tr>
+                  <td colSpan="7">Tidak ada reservasi.</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -678,26 +811,26 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
       {draft && (
         <AdminFormModal
           title={draft.id ? "Ubah Reservasi" : "Tambah Reservasi"}
-          subtitle={draft.id ? "Perbarui data reservasi yang dipilih." : "Masukkan data reservasi baru."}
+          subtitle={draft.id
+            ? "Perbarui data reservasi; API saat ini hanya mendukung mobil."
+            : "Reservasi melalui API saat ini hanya mendukung mobil; slot ditentukan otomatis."}
           onClose={() => onDraft(null)}
         >
-          <form className="form-grid" onSubmit={handleSave}>
-            <label className="span-2">Nama pelanggan
+          <form className="form-grid" onSubmit={onSave}>
+            <label className="span-2">
+              Nama pelanggan
               <input required maxLength="100" value={draft.customer_name} onChange={(event) => onDraft({ ...draft, customer_name: event.target.value })} />
             </label>
-            <label>Plat kendaraan
+            <label>
+              Plat kendaraan
               <input required maxLength="20" value={draft.plate} onChange={(event) => onDraft({ ...draft, plate: event.target.value.toUpperCase() })} />
             </label>
-            <label>Jenis kendaraan
-              <select value={draft.vehicle_type} onChange={(event) => onDraft({ ...draft, vehicle_type: event.target.value })}>
-                <option value="car">Mobil</option>
-                <option value="motorcycle">Motor</option>
-              </select>
-            </label>
-            <label>Tanggal datang
+            <label>
+              Tanggal datang
               <input type="date" required value={draft.date} onChange={(event) => onDraft({ ...draft, date: event.target.value })} />
             </label>
-            <label>Waktu datang
+            <label>
+              Waktu datang
               <input
                 type="text"
                 required
@@ -719,26 +852,19 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
                 >
                   Otomatis
                 </button>
-                <button
-                  aria-pressed="false"
-                  className="assignment-mode-button"
-                  disabled
-                  title="Backend API hanya mendukung penentuan slot otomatis."
-                  type="button"
-                >
+                <button aria-pressed="false" className="assignment-mode-button" disabled title="Backend API hanya mendukung penentuan slot otomatis." type="button">
                   Manual
                 </button>
               </div>
               <small>Slot dipilih otomatis oleh backend saat reservasi masuk jendela penugasan.</small>
             </fieldset>
-            {isMotorReservation && (
-              <p className="form-error span-2" role="alert">
-                API reservasi saat ini belum mendukung kendaraan motor. Reservasi motor tidak dapat disimpan sebelum backend diperbarui.
-              </p>
-            )}
             <div className="modal-actions span-2">
-              <button className="btn btn-primary" disabled={saving || isMotorReservation}>{saving ? "Menyimpan..." : "Simpan"}</button>
-              <button className="btn btn-secondary" type="button" onClick={() => onDraft(null)}>Batal</button>
+              <button className="btn btn-primary" disabled={saving}>
+                {saving ? "Menyimpan..." : "Simpan"}
+              </button>
+              <button className="btn btn-secondary" type="button" onClick={() => onDraft(null)}>
+                Batal
+              </button>
             </div>
           </form>
         </AdminFormModal>
@@ -750,14 +876,28 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, draft, o
 function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving, pinError, setPinError }) {
   return (
     <>
-      <PageHeader title="Pengguna" subtitle="Kelola akun admin dan satpam." >
-        <button className="btn btn-primary" type="button" onClick={() => { setPinError(""); onDraft({ username: "", pin: "", role: "satpam" }); }}>
+      <PageHeader title="Pengguna" subtitle="Kelola akun admin dan satpam.">
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={() => {
+            setPinError("");
+            onDraft({ username: "", pin: "", role: "satpam" });
+          }}
+        >
           + Tambah Pengguna
         </button>
       </PageHeader>
       <div className="table-card table-scroll">
         <table>
-          <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
           <tbody>
             {users.map((userItem) => (
               <tr key={userItem.id}>
@@ -765,13 +905,30 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving,
                 <td>{userItem.role}</td>
                 <td>{userItem.isActive ? "Aktif" : "Nonaktif"}</td>
                 <td className="row-actions">
-                  <button className="btn btn-secondary" type="button" onClick={() => { setPinError(""); onDraft({ id: userItem.id, username: userItem.username, pin: "", role: userItem.role }); }}>Ubah</button>
-                  <button className="btn btn-secondary" type="button" onClick={() => onToggle(userItem)}>{userItem.isActive ? "Nonaktifkan" : "Aktifkan"}</button>
-                  <button className="btn btn-danger" type="button" onClick={() => onDelete(userItem)}>Hapus</button>
+                  <button
+                    className="btn btn-secondary"
+                    type="button"
+                    onClick={() => {
+                      setPinError("");
+                      onDraft({ id: userItem.id, username: userItem.username, pin: "", role: userItem.role });
+                    }}
+                  >
+                    Ubah
+                  </button>
+                  <button className="btn btn-secondary" type="button" onClick={() => onToggle(userItem)}>
+                    {userItem.isActive ? "Nonaktifkan" : "Aktifkan"}
+                  </button>
+                  <button className="btn btn-danger" type="button" onClick={() => onDelete(userItem)}>
+                    Hapus
+                  </button>
                 </td>
               </tr>
             ))}
-            {users.length === 0 && <tr><td colSpan="4">Belum ada pengguna.</td></tr>}
+            {users.length === 0 && (
+              <tr>
+                <td colSpan="4">Belum ada pengguna.</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -782,16 +939,19 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving,
           onClose={() => onDraft(null)}
         >
           <form className="form-grid" onSubmit={onSave} noValidate>
-            <label>Username
+            <label>
+              Username
               <input required minLength="3" maxLength="20" value={draft.username} onChange={(event) => onDraft({ ...draft, username: event.target.value })} />
             </label>
-            <label>Role
+            <label>
+              Role
               <select value={draft.role} onChange={(event) => onDraft({ ...draft, role: event.target.value })}>
                 <option value="admin">Admin</option>
                 <option value="satpam">Satpam</option>
               </select>
             </label>
-            <label className="span-2">PIN {draft.id ? "(kosongkan jika tidak diubah)" : "(6 digit)"}
+            <label className="span-2">
+              PIN {draft.id ? "(kosongkan jika tidak diubah)" : "(6 digit)"}
               <input
                 required={!draft.id}
                 inputMode="numeric"
@@ -806,11 +966,19 @@ function UsersPanel({ users, draft, onDraft, onSave, onToggle, onDelete, saving,
                   setPinError(draft.id || pin.length === 6 ? "" : "PIN harus terdiri dari 6 digit.");
                 }}
               />
-              {pinError && <span id="pin-error" className="pin-error" role="alert">{pinError}</span>}
+              {pinError && (
+                <span id="pin-error" className="pin-error" role="alert">
+                  {pinError}
+                </span>
+              )}
             </label>
             <div className="modal-actions span-2">
-              <button className="btn btn-primary" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
-              <button className="btn btn-secondary" type="button" onClick={() => onDraft(null)}>Batal</button>
+              <button className="btn btn-primary" disabled={saving}>
+                {saving ? "Menyimpan..." : "Simpan"}
+              </button>
+              <button className="btn btn-secondary" type="button" onClick={() => onDraft(null)}>
+                Batal
+              </button>
             </div>
           </form>
         </AdminFormModal>

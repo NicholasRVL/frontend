@@ -238,12 +238,17 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .reservation-slot { display: inline-flex; align-items: center; min-height: 25px; border: 1px solid #d9c9ba; border-radius: 14px; padding: 0 9px; background: #f8f2eb; color: var(--wood); font-size: 9px; font-weight: 700; }
 .reservation-slot.is-assigned { border-color: #cbd8ca; background: #edf3eb; color: var(--available-ink); }
 .reservation-slot.is-pending { border-color: #e4d8bb; background: #faf5e9; color: #8a754a; }
+.reservation-slot.is-released { border-color: #ddd7d1; background: #f1eeeb; color: #786e64; }
 .reservation-status { display: inline-flex; align-items: center; min-height: 27px; border-radius: 14px; padding: 0 10px; font-size: 9px; font-weight: 700; white-space: nowrap; }
 .reservation-status::before { width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; content: ""; }
 .reservation-status.is-overdue { background: #f8e8e6; color: var(--occupied-ink); }
 .reservation-status.is-waiting { background: #e9f1fb; color: #3972ad; }
+.reservation-status.is-arrived { background: #edf3eb; color: var(--available-ink); }
+.reservation-status.is-no-show { background: #f1eeeb; color: #786e64; }
 .reservation-table .row-actions { display: flex; align-items: center; gap: 5px; }
 .reservation-table .row-actions .btn { min-height: 31px; padding: 0 9px; }
+.reservation-action-complete { color: #9b9289; }
+.reservation-action-unavailable { color: #8a754a; font-size: 9px; }
 .btn-arrival { border-color: #cbd8ca; background: #edf3eb; color: var(--available-ink); }
 .btn-arrival:disabled { cursor: not-allowed; opacity: .55; }
 .slot-link { border: 1px solid #d9c9ba; background: #f8f2eb; color: var(--wood); border-radius: 4px; padding: 4px 8px; font-weight: 700; font-size: 9px; }
