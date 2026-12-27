@@ -486,7 +486,7 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
 .parking-map-toolbar-row { display: block; }
 .parking-expand-button { display: none; }
 .parking-map-scroll { overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid #c9beb2; border-radius: 8px; background: var(--surface-secondary); scrollbar-color: #9d8873 var(--surface-secondary); }
-.parking-map-svg { display: block; width: 100%; min-width: 1160px; height: auto; }
+.parking-map-svg { display: block; width: 100%; min-width: 1000px; height: auto; }
 .map-ground { fill: #f5f0f1; }
 .map-building-roof { fill: var(--outer); }
 .map-building { fill: var(--outer-soft); }
