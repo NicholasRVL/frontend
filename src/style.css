@@ -643,3 +643,25 @@ td strong, td small { display: block; } td small { color: #9b9289; margin-top: 3
   .map-slot, .map-slot-shape { transition: none; }
   .map-slot:hover { transform: none; }
 }
+
+/* ===== WARNA STATUS PARKIR ===== */
+.parking-map-layout,
+.metrics {
+  /* Kosong: abu-abu */
+  --available: #e5e7eb;
+  --available-ink: #4b5563;
+  --available-line: #6b7280;
+  --sage: #9ca3af;
+
+  /* Terisi: hijau */
+  --occupied: #bbf7d0;
+  --occupied-ink: #166534;
+  --occupied-line: #15803d;
+  --brick: #22c55e;
+
+  /* Dipesan: merah */
+  --reserved: #fecaca;
+  --reserved-ink: #991b1b;
+  --reserved-line: #b91c1c;
+  --amber: #ef4444;
+}
