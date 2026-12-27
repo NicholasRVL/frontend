@@ -1,7 +1,13 @@
 import { apiRequest, ApiError } from "./api";
 
 function asArray(payload) {
-  const rows = Array.isArray(payload) ? payload : payload?.data;
+  const rows = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(payload?.motor_slots)
+        ? payload.motor_slots
+        : payload?.data?.motor_slots;
   if (!Array.isArray(rows)) {
     throw new ApiError("Format data parkir motor dari API tidak sesuai.");
   }
@@ -9,7 +15,7 @@ function asArray(payload) {
 }
 
 function normalizeMotorSlot(item, includePrivateFields) {
-  const count = Number(item?.count);
+  const count = Number(item?.count ?? item?.occupied_count);
   const capacity = Number(item?.capacity);
   if (
     !item?.code ||

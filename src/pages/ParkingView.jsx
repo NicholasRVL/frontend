@@ -105,6 +105,8 @@ export default function ParkingView() {
   const [page, setPage] = useState("overview");
   const [slots, setSlots] = useState([]);
   const [motorSlots, setMotorSlots] = useState([]);
+  const [motorError, setMotorError] = useState("");
+  const [motorLoading, setMotorLoading] = useState(true);
   const [reservations, setReservations] = useState([]);
   const [users, setUsers] = useState([]);
   const [date, setDate] = useState("");
@@ -130,7 +132,17 @@ export default function ParkingView() {
   }, [token]);
 
   const loadMotorSlots = useCallback(async () => {
-    setMotorSlots(await motorSlotService.slots(token));
+    setMotorLoading(true);
+    try {
+      const result = await motorSlotService.slots(token);
+      setMotorSlots(result);
+      setMotorError("");
+    } catch {
+      setMotorSlots([]);
+      setMotorError("Gagal memuat data");
+    } finally {
+      setMotorLoading(false);
+    }
   }, [token]);
 
   const loadParking = useCallback(async () => {
@@ -186,6 +198,32 @@ export default function ParkingView() {
       }
     }
     loadInitialSlots();
+  }, [loadParking]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadParking().catch((loadError) => {
+          setError(loadError.message || "Gagal memuat data.");
+        });
+      }
+    }, 30_000);
+
+    function refreshWhenVisible() {
+      if (document.visibilityState === "visible") {
+        loadParking().catch((loadError) => {
+          setError(loadError.message || "Gagal memuat data.");
+        });
+      }
+    }
+
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
   }, [loadParking]);
 
   useEffect(() => {
@@ -568,7 +606,8 @@ export default function ParkingView() {
                 <ParkingControls filter={mapFilter} onChangeFilter={setMapFilter} />
                 <ParkingMap
                   filter={mapFilter}
-                  motorLoading={loading}
+                  motorLoading={motorLoading}
+                  motorError={motorError}
                   motorSlots={motorSlots}
                   onChangeMotorCount={changeMotorCount}
                   onChangeStatus={changeStatus}
@@ -600,7 +639,8 @@ export default function ParkingView() {
               <ParkingControls filter={mapFilter} onChangeFilter={setMapFilter} />
               <ParkingMap
                 filter={mapFilter}
-                motorLoading={loading}
+                motorLoading={motorLoading}
+                motorError={motorError}
                 motorSlots={motorSlots}
                 onChangeMotorCount={changeMotorCount}
                 onChangeStatus={changeStatus}

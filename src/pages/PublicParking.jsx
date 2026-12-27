@@ -11,6 +11,8 @@ export default function PublicParking() {
   const location = useLocation();
   const [slots, setSlots] = useState([]);
   const [motorSlots, setMotorSlots] = useState([]);
+  const [motorError, setMotorError] = useState("");
+  const [motorLoading, setMotorLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -30,9 +32,12 @@ export default function PublicParking() {
       try {
         const publicMotorSlots = await motorSlotService.publicSlots();
         setMotorSlots(publicMotorSlots);
+        setMotorError("");
       } catch {
         setMotorSlots([]);
+        setMotorError("Gagal memuat data");
       } finally {
+        setMotorLoading(false);
         setLoading(false);
       }
     }
@@ -41,6 +46,7 @@ export default function PublicParking() {
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setMotorLoading(true);
     setError("");
     const slotRequest = parkingService.publicSlots()
       .then((publicSlots) => {
@@ -51,8 +57,17 @@ export default function PublicParking() {
         setError(loadError.message || "Denah parkir gagal dimuat.");
       });
     const motorRequest = motorSlotService.publicSlots()
-      .then(setMotorSlots)
-      .catch(() => setMotorSlots([]));
+      .then((publicMotorSlots) => {
+        setMotorSlots(publicMotorSlots);
+        setMotorError("");
+      })
+      .catch(() => {
+        setMotorSlots([]);
+        setMotorError("Gagal memuat data");
+      })
+      .finally(() => {
+        setMotorLoading(false);
+      });
 
     await Promise.all([slotRequest, motorRequest]);
     setLoading(false);
@@ -142,7 +157,8 @@ export default function PublicParking() {
           )}
           <ParkingMap
             filter={filter}
-            motorLoading={loading}
+            motorLoading={motorLoading}
+            motorError={motorError}
             motorSlots={motorSlots}
             onClose={() => setSelected(null)}
             onSelect={setSelected}

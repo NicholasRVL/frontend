@@ -1,6 +1,6 @@
 const topSlots = [340, 480, 620, 760, 900];
-const leftSlots = [275, 351, 427, 503, 579, 655];
-const rightSlots = [305, 380, 455, 530];
+const leftSlots = [275, 350, 425, 500, 575, 650];
+const rightSlots = [275, 350, 425, 500, 575];
 
 export const PARKING_LAYOUT = [
   ...topSlots.map((x, index) => ({
@@ -18,15 +18,14 @@ export const PARKING_LAYOUT = [
     height: 66,
   })),
   ...rightSlots.map((y, index) => ({
-    code: `P${String(index * 2 + 7).padStart(2, "0")}`,
-    x: 1000,
+    code: ["P07", "P09", "P11", "P13", "P18"][index],
+    x: 995,
     y,
-    width: 142,
+    width: 132,
     height: 66,
   })),
-  { code: "P18", x: 1000, y: 620, width: 88, height: 104 },
-  { code: "P14", x: 600, y: 345, width: 210, height: 72 },
-  { code: "P15", x: 600, y: 435, width: 210, height: 72 },
+  { code: "P14", x: 520, y: 410, width: 132, height: 72 },
+  { code: "P15", x: 680, y: 410, width: 132, height: 72 },
 ];
 
 export const SLOT_POSITION_BY_CODE = new Map(

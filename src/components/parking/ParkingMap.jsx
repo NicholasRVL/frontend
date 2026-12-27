@@ -7,6 +7,7 @@ import {
 } from "./parkingLayout";
 import ParkingLegend from "./ParkingLegend";
 import SlotDetailPanel from "./SlotDetailPanel";
+import MotorParkingArea from "./MotorParkingArea";
 import { PARKING_STATUS_LABELS, normalizeParkingStatus } from "../../services/parkingService";
 
 const STATUS_LABELS = PARKING_STATUS_LABELS;
@@ -75,108 +76,11 @@ function MapSlot({ position, slot, selected, dimmed, onSelect, selectable }) {
   );
 }
 
-function MapMotorAction({ slot, delta, x, y, disabled, onChange }) {
-  const label = delta > 0
-    ? `Tambah satu motor ke ${slot.code}`
-    : `Kurangi satu motor dari ${slot.code}`;
-
-  function activate() {
-    if (!disabled) onChange(slot, delta);
-  }
-
-  function handleKeyDown(event) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      activate();
-    }
-  }
-
-  return (
-    <g
-      aria-label={label}
-      aria-disabled={disabled}
-      className={`map-motor-action${disabled ? " is-disabled" : ""}`}
-      onClick={activate}
-      onKeyDown={handleKeyDown}
-      role="button"
-      tabIndex={disabled ? -1 : 0}
-    >
-      <title>{label}</title>
-      <rect height="16" rx="3" width="27" x={x - 13.5} y={y - 8} />
-      <text textAnchor="middle" x={x} y={y + 4}>{delta > 0 ? "+" : "−"}</text>
-    </g>
-  );
-}
-
-function MapMotorSlot({ slot, center, role, updating, onChange }) {
-  const canChange = role === "satpam" && onChange;
-  const isUpdating = updating === slot.code;
-
-  return (
-    <g className="map-motor-slot">
-      <rect
-        className="map-motor-slot-shape"
-        height="88"
-        rx="7"
-        width="96"
-        x={center.x - 48}
-        y={center.y - 44}
-      />
-      <text className="map-motor-code" textAnchor="middle" x={center.x} y={center.y - 25}>
-        {slot.code}
-      </text>
-      <rect
-        className="map-motor-count-bg"
-        height="20"
-        rx="4"
-        width="64"
-        x={center.x - 32}
-        y={center.y - 15}
-      />
-      <text className="map-motor-count" textAnchor="middle" x={center.x} y={center.y + 1}>
-        {slot.count}/{slot.capacity}
-      </text>
-      <text className="map-motor-available" textAnchor="middle" x={center.x} y={center.y + 20}>
-        {slot.capacity - slot.count} TERSEDIA
-      </text>
-      {canChange && (
-        <>
-          <MapMotorAction
-            delta={-1}
-            disabled={isUpdating || slot.count === 0}
-            onChange={onChange}
-            slot={slot}
-            x={center.x - 17}
-            y={center.y + 33}
-          />
-          <MapMotorAction
-            delta={1}
-            disabled={isUpdating || slot.count === slot.capacity}
-            onChange={onChange}
-            slot={slot}
-            x={center.x + 17}
-            y={center.y + 33}
-          />
-        </>
-      )}
-    </g>
-  );
-}
-
-function motorSlotCenter(slot, index) {
-  const codeNumber = Number(slot.code.match(/^M(\d+)$/)?.[1]);
-  const position = Number.isInteger(codeNumber) && codeNumber > 0 ? codeNumber : index + 1;
-
-  return {
-    x: position % 2 === 1 ? 200 : 1010,
-    y: 205 + Math.floor((position - 1) / 2) * 82,
-  };
-}
-
 export default function ParkingMap({
   slots,
   motorSlots = [],
   motorLoading = false,
+  motorError = "",
   onChangeMotorCount,
   updatingMotorSlot,
   selected,
@@ -278,24 +182,16 @@ export default function ParkingMap({
 
           <rect className="map-site" height="568" rx="18" width="1144" x="28" y="124" />
           <rect className="map-site-edge" height="568" rx="18" width="1144" x="28" y="124" />
-          <text className="map-area-label" x="56" y="153">AREA PARKIR</text>
+          <text className="map-area-label" x="56" y="160">AREA PARKIR</text>
 
-          {motorSlots.length > 0
-            ? motorSlots.map((slot, index) => (
-              <MapMotorSlot
-                center={motorSlotCenter(slot, index)}
-                key={slot.code}
-                onChange={onChangeMotorCount}
-                role={role}
-                slot={slot}
-                updating={updatingMotorSlot}
-              />
-            ))
-            : (
-              <text className="map-motor-empty" textAnchor="middle" x="600" y="658">
-                {motorLoading ? "MEMUAT DATA BOX MOTOR..." : "BOX MOTOR BELUM TERSEDIA"}
-              </text>
-            )}
+          <MotorParkingArea
+            loading={motorLoading}
+            error={motorError}
+            onChangeCount={onChangeMotorCount}
+            role={role}
+            slots={motorSlots}
+            updatingSlot={updatingMotorSlot}
+          />
 
           {PARKING_LAYOUT.map((position) => (
             <MapSlot
