@@ -3,10 +3,12 @@ import { PARKING_STATUS_LABELS } from "../../services/parkingService";
 
 const STATUS_LABELS = PARKING_STATUS_LABELS;
 
-export default function SlotDetailPanel({ slot, updatedAt, role, onClose, onChangeStatus, updatingSlotId }) {
+export default function SlotDetailPanel({ slot, updatedAt, role, onClose, onChangeStatus, updatingSlotId, onChangeMotorCount, updatingMotorSlot }) {
   if (!slot) return null;
-  const isUpdating = updatingSlotId === slot.rawId;
-  const displayCode = slot.displayCode ?? formatSlotCode(slot.id);
+
+  const isUpdating = slot.isMotor ? updatingMotorSlot === slot.code : updatingSlotId === slot.rawId;
+  const displayCode = slot.isMotor ? slot.code : slot.displayCode ?? formatSlotCode(slot.id);
+  const status = slot.isMotor ? (slot.count < slot.capacity ? "available" : "occupied") : slot.status;
 
   const content = (
     <aside className="map-detail-panel" aria-labelledby="slot-detail-title">
@@ -34,8 +36,18 @@ export default function SlotDetailPanel({ slot, updatedAt, role, onClose, onChan
         </div>
         <div>
           <dt>Status</dt>
-          <dd><span className={`map-status-text status-${slot.status}`}>{STATUS_LABELS[slot.status]}</span></dd>
+          <dd>
+            <span className={`map-status-text status-${status}`}>
+              {slot.isMotor ? (status === "available" ? "Tersedia" : "Penuh") : STATUS_LABELS[status]}
+            </span>
+          </dd>
         </div>
+        {slot.isMotor && (
+          <div>
+            <dt>Jumlah motor</dt>
+            <dd>{slot.count}/{slot.capacity}</dd>
+          </div>
+        )}
         {slot.locked && (
           <div>
             <dt>Informasi</dt>
@@ -55,7 +67,8 @@ export default function SlotDetailPanel({ slot, updatedAt, role, onClose, onChan
           </div>
         )}
       </dl>
-      {role === "satpam" && slot.status !== "unknown" && (
+
+      {role === "satpam" && !slot.isMotor && slot.status !== "unknown" && (
         <div className="map-detail-actions">
           <button
             className="map-action-occupied"
@@ -74,6 +87,28 @@ export default function SlotDetailPanel({ slot, updatedAt, role, onClose, onChan
             Tandai tersedia
           </button>
           {isUpdating && <p className="map-detail-loading" role="status">Memperbarui status slot...</p>}
+        </div>
+      )}
+
+      {role === "satpam" && slot.isMotor && (
+        <div className="map-detail-actions">
+          <button
+            className="map-action-occupied"
+            disabled={isUpdating || slot.count >= slot.capacity}
+            onClick={() => onChangeMotorCount(slot, 1)}
+            type="button"
+          >
+            Tambah motor
+          </button>
+          <button
+            className="map-action-empty"
+            disabled={isUpdating || slot.count <= 0}
+            onClick={() => onChangeMotorCount(slot, -1)}
+            type="button"
+          >
+            Kurangi motor
+          </button>
+          {isUpdating && <p className="map-detail-loading" role="status">Memperbarui jumlah motor...</p>}
         </div>
       )}
     </aside>

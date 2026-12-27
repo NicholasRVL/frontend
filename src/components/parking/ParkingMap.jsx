@@ -75,91 +75,38 @@ function MapSlot({ position, slot, selected, dimmed, onSelect, selectable }) {
   );
 }
 
-function MapMotorAction({ slot, delta, x, y, disabled, onChange }) {
-  const label = delta > 0
-    ? `Tambah satu motor ke ${slot.code}`
-    : `Kurangi satu motor dari ${slot.code}`;
-
-  function activate() {
-    if (!disabled) onChange(slot, delta);
-  }
+function MapMotorSlot({ slot, center, role, onSelect, loading }) {
+  const hasData = Number.isFinite(slot.count) && Number.isFinite(slot.capacity);
+  const canOpen = hasData && role === "satpam";
 
   function handleKeyDown(event) {
-    if (event.key === "Enter" || event.key === " ") {
+    if (canOpen && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
-      activate();
+      onSelect(slot.code);
     }
   }
 
   return (
     <g
-      aria-label={label}
-      aria-disabled={disabled}
-      className={`map-motor-action${disabled ? " is-disabled" : ""}`}
-      onClick={activate}
+      aria-label={canOpen ? `Detail ${slot.code}` : undefined}
+      className="map-motor-slot"
+      onClick={canOpen ? () => onSelect(slot.code) : undefined}
       onKeyDown={handleKeyDown}
-      role="button"
-      tabIndex={disabled ? -1 : 0}
+      role={canOpen ? "button" : undefined}
+      style={canOpen ? { cursor: "pointer" } : undefined}
+      tabIndex={canOpen ? 0 : undefined}
     >
-      <title>{label}</title>
-      <rect height="16" rx="3" width="27" x={x - 13.5} y={y - 8} />
-      <text textAnchor="middle" x={x} y={y + 4}>{delta > 0 ? "+" : "−"}</text>
-    </g>
-  );
-}
-
-function MapMotorSlot({ slot, center, role, updating, onChange, loading }) {
-  const hasData = Number.isFinite(slot.count) && Number.isFinite(slot.capacity);
-  const canChange = hasData && role === "satpam" && onChange;
-  const isUpdating = updating === slot.code;
-
-  return (
-    <g className="map-motor-slot">
-      <rect
-        className="map-motor-slot-shape"
-        height="88"
-        rx="7"
-        width="96"
-        x={center.x - 48}
-        y={center.y - 44}
-      />
+      <rect className="map-motor-slot-shape" height="88" rx="7" width="96" x={center.x - 48} y={center.y - 44} />
       <text className="map-motor-code" textAnchor="middle" x={center.x} y={center.y - 25}>
         {slot.code}
       </text>
-      <rect
-        className="map-motor-count-bg"
-        height="20"
-        rx="4"
-        width="64"
-        x={center.x - 32}
-        y={center.y - 15}
-      />
+      <rect className="map-motor-count-bg" height="20" rx="4" width="64" x={center.x - 32} y={center.y - 15} />
       <text className="map-motor-count" textAnchor="middle" x={center.x} y={center.y + 1}>
         {hasData ? `${slot.count}/${slot.capacity}` : "–/–"}
       </text>
       <text className="map-motor-available" textAnchor="middle" x={center.x} y={center.y + 20}>
         {hasData ? `${slot.capacity - slot.count} TERSEDIA` : loading ? "MEMUAT..." : "BELUM ADA DATA"}
       </text>
-      {canChange && (
-        <>
-          <MapMotorAction
-            delta={-1}
-            disabled={isUpdating || slot.count === 0}
-            onChange={onChange}
-            slot={slot}
-            x={center.x - 17}
-            y={center.y + 33}
-          />
-          <MapMotorAction
-            delta={1}
-            disabled={isUpdating || slot.count === slot.capacity}
-            onChange={onChange}
-            slot={slot}
-            x={center.x + 17}
-            y={center.y + 33}
-          />
-        </>
-      )}
     </g>
   );
 }
@@ -191,6 +138,7 @@ export default function ParkingMap({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [detailOpen, setDetailOpen] = useState(() => Boolean(selected));
+  const [motorCode, setMotorCode] = useState(null);
   useEffect(() => {
     if (!expanded) return undefined;
     const previousOverflow = document.body.style.overflow;
@@ -233,12 +181,22 @@ export default function ParkingMap({
         : null)
     : null;
 
+  const selectedMotor = motorSlots.find((slot) => slot.code === motorCode);
+  const panelSlot = selectedMotor ? { ...selectedMotor, isMotor: true } : selectedSlot;
+
   function handleMapSelect(slot) {
+    setMotorCode(null);
     setDetailOpen(true);
     onSelect(slot);
   }
 
+  function handleMotorSelect(code) {
+    setDetailOpen(false);
+    setMotorCode(code);
+  }
+
   function closeDetail() {
+    setMotorCode(null);
     setDetailOpen(false);
   }
 
@@ -286,10 +244,9 @@ export default function ParkingMap({
               center={motorSlotCenter(slot, index)}
               key={slot.code}
               loading={motorLoading}
-              onChange={onChangeMotorCount}
+              onSelect={handleMotorSelect}
               role={role}
               slot={slot}
-              updating={updatingMotorSlot}
             />
           ))}
           {PARKING_LAYOUT.map((position) => (
@@ -347,12 +304,14 @@ export default function ParkingMap({
       )}
 
       <SlotDetailPanel
-        key={selectedSlot?.id ?? "no-selection"}
+        key={panelSlot?.code ?? panelSlot?.id ?? "no-selection"}
+        onChangeMotorCount={onChangeMotorCount}
         onChangeStatus={onChangeStatus}
         onClose={closeDetail}
         role={role}
-        slot={selectedSlot}
+        slot={panelSlot}
         updatedAt={updatedAt}
+        updatingMotorSlot={updatingMotorSlot}
         updatingSlotId={updatingSlotId}
       />
     </div>

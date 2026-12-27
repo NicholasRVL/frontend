@@ -733,7 +733,6 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, slots, d
         <div className="table-tools">
           <strong>Daftar reservasi</strong>
           <label className="compact-field">
-            Status
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
               <option value="all">Semua</option>
               <option value="menunggu">Menunggu</option>
@@ -744,7 +743,6 @@ function ReservationsPanel({ date, isAdmin, onDateChange, reservations, slots, d
             </select>
           </label>
           <label className="compact-field">
-            Filter tanggal
             <input type="date" value={date} onChange={(event) => onDateChange(event.target.value)} />
           </label>
         </div>
